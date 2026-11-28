@@ -1031,7 +1031,7 @@ try {
      float edge=min(min(p.x,1.-p.x),min(p.y,1.-p.y));
      roomColour*=mix(.58,1.,smoothstep(.0,.075,edge));
      roomColour=mix(vec3(.047,.060,.065),roomColour,.72);
-     diffuseColor.rgb=roomColour;${name==='DongAGlass'?'diffuseColor.rgb=mix(roomColour,vec3(.075,.11,.105),.32);':name.includes('Gwanghwamun')?'diffuseColor.rgb=mix(roomColour,vec3(.03,.065,.095),.42);':name.includes('SFC')?'diffuseColor.rgb=mix(roomColour,vec3(.055,.067,.072),.24);':name.includes('Kyobo')?'diffuseColor.rgb=mix(roomColour,vec3(.11,.17,.15),.46);':''}`,
+     diffuseColor.rgb=roomColour;${name==='DongAGlass'?'diffuseColor.rgb=mix(roomColour,vec3(.065,.082,.087),.22);':name.includes('Gwanghwamun')?'diffuseColor.rgb=mix(roomColour,vec3(.03,.065,.095),.42);':name.includes('SFC')?'diffuseColor.rgb=mix(roomColour,vec3(.055,.067,.072),.24);':name.includes('Kyobo')?'diffuseColor.rgb=mix(roomColour,vec3(.11,.17,.15),.46);':''}`,
      `vec2 paneUV=clamp((vPanePos.xy-uPane.xy)/uPane.zw,0.,1.);
        float perimeter=min(min(paneUV.x,1.-paneUV.x),min(paneUV.y,1.-paneUV.y));
        float deposit=(1.-smoothstep(.008,.065,perimeter))*.045;
@@ -1090,7 +1090,7 @@ try {
     return m;
   }
   function aluminumFinish(){
-    const m=new THREE.MeshStandardMaterial({name:'DongA silver composite panels',color:0xacbfba,metalness:.38,roughness:.30});
+    const m=new THREE.MeshStandardMaterial({name:'DongA silver composite panels',color:0xbfc2c0,metalness:.48,roughness:.32});
     return withWorld(m,'',`vec3 a=abs(normalize(vWNor));vec2 st=a.x>a.z?vWPos.zy:vWPos.xy;
       vec2 cell=st/vec2(1.45,1.0);vec2 e=abs(fract(cell)-.5),aa=fwidth(cell);
       float seams=max(smoothstep(.492-aa.x,.499,e.x),smoothstep(.490-aa.y,.499,e.y));
@@ -1332,6 +1332,7 @@ try {
     const MAT = {
       aluminum: aluminumFinish(),
       dglass: architecturalGlass('DongAGlass',[-.5,.36,1,.52]),
+      dframe: fm('DongA brushed aluminium mullion','#899693',.32,.58),
       stone: stoneFinish("ModStone",0xffffff),
       base: stoneFinish("ModBase",0x77746e),
       glass: architecturalGlass("ModGlass",[-.33,.27,.66,.61]),
@@ -1355,7 +1356,7 @@ try {
     for(let i=0;i<3;i++){const a=windowProfiles[i];MAT['variantGlass'+i]=architecturalGlass('Neighborhood window '+i,[a[0],a[2],a[1]-a[0],a[3]-a[2]]);}
     // 종류 → 부품(형상, 재질, 인스턴스 색: fac=건물색 / rnd=창마다 밝기 / null=없음)
     const TYPES = {
-      donga: [["dGlass","dglass",null],["dSpan","aluminum",null],["dMull","mull",null]],
+      donga: [["dGlass","dglass",null],["dSpan","aluminum",null],["dMull","dframe",null]],
       punched: [["pStone", "stone", "fac"], ["pGlass", "glass", "rnd"], ["pFrame", "frame", null]],
       curtain: [["cGlass", "cwglass", "rnd"], ["cMull", "mull", null], ["cSpan", "span", null]],
       store: [["sBase", "base", null], ["sGlass", "shop", "rnd"], ["sFrame", "frame", null]],
@@ -1430,7 +1431,7 @@ try {
             const z = f0 + j * fh;
             if(z+fh*.8<blockedTop){facadeCoverage.hiddenPartyBays++;continue;}
             if (z + fh > (jb.lm==="donga"?91:top-0.3)) break;
-            add(jb.lm==="donga"?"donga":glass?"curtain":smallDesign?"residential"+family:"punched", cx, cy, z, rot, w, 1, fh);
+            add(jb.lm==="donga"?(z<18?"curtain":"donga"):glass?"curtain":smallDesign?"residential"+family:"punched", cx, cy, z, rot, w, 1, fh);
           }
         }
         const pk = jb.pk || 0;
@@ -1527,12 +1528,18 @@ try {
         const dx=(xx-x)/L,dy=(yy-y)/L,sign=area>0?1:-1,nx=sign*dy,ny=-sign*dx;
         const rot=Math.atan2(dy,dx), cx=(x+xx)/2,cy=(y+yy)/2;
         if(jb.lm==='donga') {
-          for(let z=9.4;z<92;z+=4.6) {
+          for(let z=18.6;z<92;z+=4.6) {
             if(Math.min(x,xx)<6.5&&z>16&&z<79)continue;
             // Open, finned sunshade rather than a solid thick shelf.
             for(const reach of [.20,.55,.9])add('metal',cx+nx*reach,cy+ny*reach,g0+z,L+.08,.075,.08,rot);
             const n=Math.ceil(L/1.45);
             for(let k=0;k<n;k++){const t=(k+.5)*L/n;add('metal',x+dx*t+nx*.55,y+dy*t+ny*.55,g0+z-.10,.055,1.12,.12,rot);}
+          }
+          // Architect's account: floors 2–4 use projecting horizontal beams;
+          // sunshade fins start at the office floors above the cultural podium.
+          for(const z of [4.8,9.4,14.0]){
+            add('aluminum',cx+nx*.24,cy+ny*.24,g0+z,L,.42,.26,rot);
+            add('dark',cx+nx*.14,cy+ny*.14,g0+z-.18,L,.16,.065,rot);
           }
           add('aluminum',cx+nx*.15,cy+ny*.15,g0+94.3,L,.30,5.4,rot);
           // Narrow rooftop ventilation slot beneath the sign fascia.
@@ -1606,10 +1613,11 @@ try {
         im.castShadow=["metal","stone","tile","aluminum","dark"].includes(key); im.receiveShadow=true; im.computeBoundingSphere(); group.add(im);
       }
       if(jb.lm==='donga') {
-        const crown=new THREE.Mesh(new THREE.CylinderGeometry(8.5,8.5,5.3,48),mats.glass);
+        const crownGlass=new THREE.MeshPhysicalMaterial({name:'DongA crown glazing',color:0x52666e,metalness:0,roughness:.12,ior:1.52,envMapIntensity:1.25});reflectionMaterials.push(crownGlass);crownGlass.userData.probeIndex=0;
+        const crown=new THREE.Mesh(new THREE.CylinderGeometry(8.5,8.5,5.3,64),crownGlass);
         crown.position.copy(B2T(-10,-1,g0+99.65));group.add(crown);
-        const upperDrum=new THREE.Mesh(new THREE.CylinderGeometry(8.6,8.6,2.9,64),mats.aluminum);
-        upperDrum.position.copy(B2T(-10,-1,g0+100.9));group.add(upperDrum);
+        const upperDrum=new THREE.Mesh(new THREE.CylinderGeometry(8.6,8.6,.65,64),mats.aluminum);
+        upperDrum.position.copy(B2T(-10,-1,g0+102.15));group.add(upperDrum);
         for(const z of [97.2,99.5,102.65]) {
           const cap=new THREE.Mesh(new THREE.CylinderGeometry(z>102?10.4:9.2,z>102?10.4:9.2,z>102?0.65:0.18,64),mats.metal);
           cap.position.copy(B2T(-10,-1,g0+z));group.add(cap);
@@ -4230,6 +4238,7 @@ const PALACE_DATA=[{"id": "181574566", "name": "", "x": -207.39261322304003, "y"
   resize();
   camera.position.copy(B2T(-65,-105,12)); controls.target.copy(B2T(-6,15,55)); controls.update(); dirty=true;
   const detailView=new URLSearchParams(location.search).get('view');
+  if(detailView==='donga62'){camera.position.copy(B2T(-64,-91,76));controls.target.copy(B2T(5,-2,65));controls.update();}
   if(detailView==='civic61'){camera.position.copy(B2T(76,-402,44));controls.target.copy(B2T(48,-331,27));controls.update();}
   if(detailView==='library61'){camera.position.copy(B2T(10,-389,4));controls.target.copy(B2T(3.8,-370,3));controls.update();}
   if(detailView==='hotel61'){camera.position.copy(B2T(-49,-198,65));controls.target.copy(B2T(-105,-146,45));controls.update();}
@@ -4609,7 +4618,7 @@ if(STYLE==='real'&&y>196.4&&y<272.3&&x>-85.67-(y-196.09)*.0834&&x<-72.85-(y-196.
       contactAO.enabled=STYLE==="real"&&!coarse&&!navigationBusy&&camera.position.y<80;
       composer.render();lastRenderMs=performance.now()-renderStart;perfSamples.push(lastRenderMs);if(perfSamples.length>60)perfSamples.shift();if(performance.now()>sceneReadyAt+5000){framePerf.push(lastRenderMs);if(framePerf.length>120)framePerf.shift();}
       if(new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){const loads=[];scene.traverse(o=>{if(o.isMesh&&o.visible&&o.geometry){const g=o.geometry,t=(g.index?g.index.count:g.attributes.position.count)/3*(o.isInstancedMesh?o.count:1);if(t>100000)loads.push({name:o.name||o.material?.name,triangles:t});}});renderer.domElement.dataset.meshLoads=JSON.stringify(loads.sort((a,b)=>b.triangles-a.triangles).slice(0,8));}
-      if (new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){lastInspect=now;renderer.domElement.dataset.renderStats = JSON.stringify({renderMs:+lastRenderMs.toFixed(1),averageRenderMs:+(perfSamples.reduce((a,b)=>a+b,0)/perfSamples.length).toFixed(1),steadyCpuMedianMs:framePerf.length?+([...framePerf].sort((a,b)=>a-b)[Math.floor(framePerf.length/2)]).toFixed(1):null,steadySamples:framePerf.length,pixelRatio:renderer.getPixelRatio(),camera:[camera.position.x,camera.position.y,camera.position.z],optimizedInstances,cloudMode:'continuous-hdr-no-colour-key-v41',calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,style:STYLE,fixedDisplays:displaySpecs,mockupKeys:Object.keys(screenMeshes),civicOpenEdges:cityLandmarks.userData.closedEnvelopeOpenEdges,sharedBuildingMeshes:sharedBuildingMeshes.length,buriedGlass:glazingAudit.hits.length,facadeBuildings:facadeCoverage.buildings.size,designedSmallBuildings:facadeCoverage.designedSmall.size,detailedEntrances:facadeCoverage.entrances,removedPartyWallBays:facadeCoverage.hiddenPartyBays,stationEntrancesVisible:entranceGroup.visible,lightingPreset:"photo-landmarks-civic-library-hotel-v61",stationEntranceCount:stationEntrances.length,northLandmarks:Object.keys(northLandmarkProfiles),cityHallExitRefs:stationEntrances.filter(e=>e.name==='시청').map(e=>e.ref).sort((a,b)=>+a-+b),springHeight:20,cheongWaterDrop:4,cheongStairRisers:25,crosswalkCount:TRAFFIC_LAYOUT.length,mappedCrossingWays:new Set(CROSSING_WAYS.map(e=>e.id)).size,signalCrossings:TRAFFIC_LAYOUT.filter(e=>e.signals).length,plazaBoardBands,plazaSeats:plazaTrees.length,lumiDevelopedWidth:pathLength,lumiClearance,lumiOccluded,legacyVisible:root.children.filter(o=>o.visible&&CUSTOM_IDS.has(String(o.userData.osm_id||o.name.match(/^B_(\d+)(?:_|$)/)?.[1]))).length});}
+      if (new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){lastInspect=now;renderer.domElement.dataset.renderStats = JSON.stringify({renderMs:+lastRenderMs.toFixed(1),averageRenderMs:+(perfSamples.reduce((a,b)=>a+b,0)/perfSamples.length).toFixed(1),steadyCpuMedianMs:framePerf.length?+([...framePerf].sort((a,b)=>a-b)[Math.floor(framePerf.length/2)]).toFixed(1):null,steadySamples:framePerf.length,pixelRatio:renderer.getPixelRatio(),camera:[camera.position.x,camera.position.y,camera.position.z],optimizedInstances,cloudMode:'continuous-hdr-no-colour-key-v41',calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,style:STYLE,fixedDisplays:displaySpecs,mockupKeys:Object.keys(screenMeshes),civicOpenEdges:cityLandmarks.userData.closedEnvelopeOpenEdges,sharedBuildingMeshes:sharedBuildingMeshes.length,buriedGlass:glazingAudit.hits.length,facadeBuildings:facadeCoverage.buildings.size,designedSmallBuildings:facadeCoverage.designedSmall.size,detailedEntrances:facadeCoverage.entrances,removedPartyWallBays:facadeCoverage.hiddenPartyBays,stationEntrancesVisible:entranceGroup.visible,lightingPreset:"photo-landmark-donga-v62",stationEntranceCount:stationEntrances.length,northLandmarks:Object.keys(northLandmarkProfiles),cityHallExitRefs:stationEntrances.filter(e=>e.name==='시청').map(e=>e.ref).sort((a,b)=>+a-+b),springHeight:20,cheongWaterDrop:4,cheongStairRisers:25,crosswalkCount:TRAFFIC_LAYOUT.length,mappedCrossingWays:new Set(CROSSING_WAYS.map(e=>e.id)).size,signalCrossings:TRAFFIC_LAYOUT.filter(e=>e.signals).length,plazaBoardBands,plazaSeats:plazaTrees.length,lumiDevelopedWidth:pathLength,lumiClearance,lumiOccluded,legacyVisible:root.children.filter(o=>o.visible&&CUSTOM_IDS.has(String(o.userData.osm_id||o.name.match(/^B_(\d+)(?:_|$)/)?.[1]))).length});}
       const w = stage.clientWidth, h = stage.clientHeight;
       for(const pin of transitPins){v3.copy(pin.anchor).project(camera);const visible=v3.z>-1&&v3.z<1&&Math.abs(v3.x)<.98&&Math.abs(v3.y)<.98&&(pin.main||camera.position.distanceTo(pin.anchor)<200);pin.el.hidden=!visible;if(visible)pin.el.style.transform=`translate(${(v3.x*.5+.5)*w}px,${(-v3.y*.5+.5)*h}px) translate(-50%,-100%)`;}
       // Compact labels: one per place, bounded placement, preserve the visible media surfaces.
