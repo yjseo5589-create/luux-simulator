@@ -1075,17 +1075,17 @@ try {
         float panel=hsh(floor(st/vec2(1.5,3.8)));diffuseColor.rgb*=.985+.03*panel;`,
         `roughnessFactor=.31+.045*panel;`);
     }
-    const sampled=(name.startsWith('SFC')||name.startsWith('Subway'))?graniteScan:concrete,scale=(name.startsWith('SFC')||name.startsWith('Subway'))?1/1.8:.65;
+    const sampled=(name.startsWith('SFC')||name.startsWith('Subway')||name.startsWith('Cheonggye'))?graniteScan:concrete,scale=(name.startsWith('SFC')||name.startsWith('Subway')||name.startsWith('Cheonggye'))?1/1.8:.65;
     const m=new THREE.MeshStandardMaterial({name,color:hex,roughness:metal?.38:.72,metalness:metal,bumpMap:sampled.map});
     m.userData.uniforms={uFinish:{value:sampled.map},uFinishR:{value:sampled.roughnessMap},uFinishN:{value:sampled.normalMap}};
     withWorld(m,'uniform sampler2D uFinish; uniform sampler2D uFinishR; uniform sampler2D uFinishN;',`
       vec3 a=abs(normalize(vWNor));vec2 uv=a.y>max(a.x,a.z)?vWPos.xz:(a.x>a.z?vWPos.zy:vWPos.xy);
       vec2 finishUV=uv*${scale};
-      ${name.startsWith('SFC')||name.startsWith('Subway')?'finishUV=vec2(.023,.022)+fract(finishUV)*vec2(.285,.45);':''}
+      ${name.startsWith('SFC')||name.startsWith('Subway')||name.startsWith('Cheonggye')?'finishUV=vec2(.023,.022)+fract(finishUV)*vec2(.285,.45);':''}
       vec3 detail=texture2D(uFinish,finishUV).rgb;
       vec2 jointUV=uv/vec2(${name.startsWith('Kyobo')?'.60,.30':'1.2,.65'});vec2 edge=abs(fract(jointUV)-.5);
       vec2 aa=fwidth(jointUV);float seam=max(smoothstep(.492-aa.x,.5,edge.x),smoothstep(.488-aa.y,.5,edge.y));
-      diffuseColor.rgb*=${(name.startsWith('SFC')||name.startsWith('Subway'))?'clamp(.90+dot(detail,vec3(.333))*.35,.92,1.06)':'mix(.94,1.06,dot(detail,vec3(.333)))'}*(1.-seam*.065);
+      diffuseColor.rgb*=${(name.startsWith('SFC')||name.startsWith('Subway')||name.startsWith('Cheonggye'))?'clamp(.90+dot(detail,vec3(.333))*.35,.92,1.06)':'mix(.94,1.06,dot(detail,vec3(.333)))'}*(1.-seam*.065);
       float base=exp(-max(vWPos.y,0.)*.8);diffuseColor.rgb*=1.-base*.07;
       float rain=hsh(vec2(floor(uv.x*9.),17.));float ledge=exp(-fract(uv.y/.65)*9.);
       float stain=pow(rain,7.)*ledge;diffuseColor.rgb*=1.-stain*.035;
@@ -1095,11 +1095,11 @@ try {
     const baseCompile=m.onBeforeCompile;
     m.onBeforeCompile=sh=>{baseCompile(sh);sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_maps>',`
       vec3 axis=abs(normalize(vWNor));vec2 st=(axis.y>max(axis.x,axis.z)?vWPos.xz:(axis.x>axis.z?vWPos.zy:vWPos.xy))*${scale};
-      ${name.startsWith('SFC')||name.startsWith('Subway')?'st=vec2(.023,.022)+fract(st)*vec2(.285,.45);':''}
+      ${name.startsWith('SFC')||name.startsWith('Subway')||name.startsWith('Cheonggye')?'st=vec2(.023,.022)+fract(st)*vec2(.285,.45);':''}
       float height0=texture2D(uFinish,st).g;
       vec2 slope=vec2(texture2D(uFinish,st+dFdx(st)).g-height0,texture2D(uFinish,st+dFdy(st)).g-height0);
       normal=perturbNormalArb(-vViewPosition,normal,slope*.006+vec2(dFdx(jointRelief),dFdy(jointRelief)),faceDirection);
-      ${(name.startsWith('SFC')||name.startsWith('Subway'))?`vec3 sn=texture2D(uFinishN,st).xyz*2.-1.;vec3 q1=dFdx(-vViewPosition),q2=dFdy(-vViewPosition);vec2 t1=dFdx(st),t2=dFdy(st);vec3 tt=q1*t2.y-q2*t1.y,bb=-q1*t2.x+q2*t1.x;float tl=dot(tt,tt),bl=dot(bb,bb);if(tl>1e-12&&bl>1e-12){tt*=inversesqrt(tl);bb*=inversesqrt(bl);normal=normalize(mat3(tt,bb,normal)*vec3(sn.xy*.24,max(sn.z,.7)));}`:''}`);};
+      ${(name.startsWith('SFC')||name.startsWith('Subway')||name.startsWith('Cheonggye'))?`vec3 sn=texture2D(uFinishN,st).xyz*2.-1.;vec3 q1=dFdx(-vViewPosition),q2=dFdy(-vViewPosition);vec2 t1=dFdx(st),t2=dFdy(st);vec3 tt=q1*t2.y-q2*t1.y,bb=-q1*t2.x+q2*t1.x;float tl=dot(tt,tt),bl=dot(bb,bb);if(tl>1e-12&&bl>1e-12){tt*=inversesqrt(tl);bb*=inversesqrt(bl);normal=normalize(mat3(tt,bb,normal)*vec3(sn.xy*.24,max(sn.z,.7)));}`:''}`);};
     return m;
   }
   function aluminumFinish(){
@@ -1108,7 +1108,7 @@ try {
       vec2 cell=st/vec2(1.45,1.0);vec2 e=abs(fract(cell)-.5),aa=fwidth(cell);
       float seams=max(smoothstep(.492-aa.x,.499,e.x),smoothstep(.490-aa.y,.499,e.y));
       diffuseColor.rgb*=(1.-seams*.32)*(.98+.02*hsh(floor(cell)));`,
-      'roughnessFactor=.30+.045*hsh(floor(vWPos.xy*3.));');
+      'roughnessFactor=.30+.035*hsh(floor(cell));');
   }
   function ilminTile(){
     const m=new THREE.MeshStandardMaterial({name:'Ilmin narrow ceramic tile',color:0xb2a28b,roughness:.82,bumpMap:concrete.map});
@@ -1116,17 +1116,18 @@ try {
       vec2 cell=st/vec2(.075,.245);cell.y+=mod(floor(cell.x),2.)*.5;
       vec2 e=abs(fract(cell)-.5),aa=fwidth(cell);
       float grout=max(smoothstep(.45-aa.x,.49,e.x),smoothstep(.47-aa.y,.5,e.y));
-      float grain=hsh(floor(st*250.));float tile=hsh(floor(cell));
+      float grainResolved=1.-smoothstep(.3,1.,length(fwidth(st)*250.));
+      float grain=mix(.5,hsh(floor(st*250.)),grainResolved);float tile=hsh(floor(cell));
       float rain=hsh(vec2(floor(st.x*7.),19.));
       float streak=pow(rain,6.)*exp(-mod(18.9-st.y+100.,4.25)*2.4);
-      diffuseColor.rgb*=(.86+.22*tile)*(.97+.03*grain)*(1.-grout*.24)*(1.-streak*.15);
+      diffuseColor.rgb*=(.95+.10*tile)*(.985+.03*grain)*(1.-grout*.18)*(1.-streak*.06);
       diffuseColor.rgb*=1.-.18*exp(-max(vWPos.y,0.)*.65);
       float tileHeight=.0018*(1.-grout)+grain*.00015;`,
       'roughnessFactor=.75+.13*tile+grout*.08;');
     const tileCompile=m.onBeforeCompile;
     m.onBeforeCompile=sh=>{tileCompile(sh);sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_maps>',
       'normal=perturbNormalArb(-vViewPosition,normal,vec2(dFdx(tileHeight),dFdy(tileHeight)),faceDirection);');};
-    m.customProgramCacheKey=()=> 'ilmin-ceramic-relief-v5';return m;
+    m.customProgramCacheKey=()=> 'ilmin-ceramic-relief-v66';return m;
   }
   // Break uniform tiling at two physical scales; aggregate stays sub-centimetre in close views.
   const asphaltCompile=asphalt.onBeforeCompile;
@@ -1577,6 +1578,7 @@ try {
           for(let k=0;k<n;k++){
             const paired=front&&k>0&&k<n-1;
             for(const offset of (paired?[-.67,.67]:[0]))for(let floor=0;floor<4;floor++){
+              if(front&&k===2&&floor===0)continue;
               const t=(k+.5)*bay+offset,wx=x+dx*t,wy=y+dy*t,z=g0+2.25+floor*4.25,w=paired?1.02:1.22,h=floor===0?2.65:2.58;
               add('dark',wx+nx*.07,wy+ny*.07,z,w+.16,.14,h+.18,rot);
               add('historicGlass',wx+nx*.155,wy+ny*.155,z,w,.055,h,rot);
@@ -1589,6 +1591,21 @@ try {
               add('stone',wx+nx*.27,wy+ny*.27,z+h*.5+.29,w+.42,.38,.075,rot);
               for(const side of [-1,1])add('stone',wx+dx*side*(w*.5+.10)+nx*.22,wy+dy*side*(w*.5+.10)+ny*.22,z+h*.5+.06,.10,.30,.19,rot);
             }
+          }
+          if(front){
+            // Historic street entrance, photo-calibrated from Seoul Institute 2020 view.
+            // Fine dimensions are estimates; retain the registered building footprint.
+            const t=2.5*bay,ex=x+dx*t,ey=y+dy*t;
+            add('dark',ex+nx*.18,ey+ny*.18,g0+1.76,2.45,.20,3.50,rot);
+            for(const side of [-1,1]){
+              add('historicGlass',ex+dx*side*.48+nx*.30,ey+dy*side*.48+ny*.30,g0+1.46,.91,.055,2.68,rot);
+              add('stone',ex+dx*side*1.32+nx*.28,ey+dy*side*1.32+ny*.28,g0+1.84,.30,.48,3.68,rot);
+              add('metal',ex+dx*side*.10+nx*.37,ey+dy*side*.10+ny*.37,g0+1.30,.027,.045,.50,rot);
+            }
+            add('dark',ex+nx*.34,ey+ny*.34,g0+1.48,.07,.10,2.85,rot);
+            add('stone',ex+nx*.32,ey+ny*.32,g0+3.68,3.16,.64,.28,rot);
+            add('stone',ex+nx*.43,ey+ny*.43,g0+3.90,3.36,.80,.13,rot);
+            add('stone',ex+nx*.48,ey+ny*.48,g0+.065,2.75,1.0,.13,rot);
           }
           for(let k=0;k<=n;k++){
             const t=k*bay,px=x+dx*t,py=y+dy*t;
@@ -4194,12 +4211,40 @@ const PALACE_DATA=[{"id": "181574566", "name": "", "x": -207.39261322304003, "y"
     for(const o of list){const parent=new THREE.Matrix4().multiplyMatrices(inv,o.matrixWorld);for(let i=0;i<o.count;i++){o.getMatrixAt(i,m);m.premultiply(parent);batch.setMatrixAt(j++,m);}o.removeFromParent();}
     batch.name='Shared transit '+first.material.name;batch.userData.stationName=first.userData.stationName;batch.castShadow=first.castShadow;batch.receiveShadow=true;batch.computeBoundingSphere();entranceGroup.add(batch);optimizedInstances+=list.length-1;
   }
-  const spatialBatchAudit={sourceInstances:0,resultInstances:0,batches:0};
+  const staticMergeAudit={sourceMeshes:0,resultMeshes:0,sourceTriangles:0,resultTriangles:0};
+  if(!new URLSearchParams(location.search).has('noStaticMerge')){
+    const cheong=scene.getObjectByName('Cheonggye Plaza Spring waterfall and access');
+    for(const group of [cheong,...landmarkDetails].filter(Boolean)){
+      group.updateWorldMatrix(true,true);
+      const inv=new THREE.Matrix4().copy(group.matrixWorld).invert(),bins=new Map();
+      group.traverse(o=>{
+        if(!o.isMesh||o.isInstancedMesh||o.isSkinnedMesh||!o.visible||Array.isArray(o.material)||o.material.transparent||o.material.isMeshPhysicalMaterial||o.geometry.morphAttributes.position)return;
+        // Glass uses pane-local coordinates; keep these meshes and their transforms intact.
+        if(/glass|glazing|water|spray/i.test(o.material.name||''))return;
+        const pos=new THREE.Vector3().setFromMatrixPosition(o.matrixWorld);
+        const attrs=Object.keys(o.geometry.attributes).sort().map(k=>k+':'+o.geometry.attributes[k].itemSize).join(',');
+        const key=[o.material.uuid,o.castShadow,o.receiveShadow,o.renderOrder,attrs,Math.floor(pos.x/24),Math.floor(pos.z/24)].join('|');
+        if(!bins.has(key))bins.set(key,[]);bins.get(key).push(o);
+      });
+      for(const list of bins.values()){
+        if(list.length<2)continue;
+        const geometries=list.map(o=>{const g=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone();g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv,o.matrixWorld));return g;});
+        const geo=mergeGeometries(geometries,false);if(!geo){geometries.forEach(g=>g.dispose());continue;}
+        const first=list[0],mesh=new THREE.Mesh(geo,first.material);mesh.name='Reference block static surfaces';mesh.castShadow=first.castShadow;mesh.receiveShadow=first.receiveShadow;mesh.renderOrder=first.renderOrder;
+        geo.computeBoundingSphere();group.add(mesh);
+        staticMergeAudit.sourceMeshes+=list.length;staticMergeAudit.resultMeshes++;
+        staticMergeAudit.sourceTriangles+=geometries.reduce((n,g)=>n+g.attributes.position.count/3,0);staticMergeAudit.resultTriangles+=geo.attributes.position.count/3;
+        list.forEach(o=>o.removeFromParent());geometries.forEach(g=>g.dispose());
+      }
+    }
+  }
+  const batchCell=Math.max(16,Math.min(80,Number(new URLSearchParams(location.search).get('batchCell'))||80));
+  const spatialBatchAudit={cellSize:batchCell,sourceInstances:0,resultInstances:0,batches:0};
   for(const group of [cityLandmarks,streetFurniture,entranceGroup,plazaDetails]){
     const sources=[];group.traverse(o=>{if(o.isInstancedMesh&&o.count>96&&!o.morphTexture&&!o.material.transparent)sources.push(o);});
     for(const o of sources){
       const cells=new Map(),mat=new THREE.Matrix4(),pos=new THREE.Vector3(),tint=new THREE.Color();
-      for(let i=0;i<o.count;i++){o.getMatrixAt(i,mat);pos.setFromMatrixPosition(mat);const key=Math.floor(pos.x/80)+':'+Math.floor(pos.z/80);if(!cells.has(key))cells.set(key,[]);cells.get(key).push(i);}
+      for(let i=0;i<o.count;i++){o.getMatrixAt(i,mat);pos.setFromMatrixPosition(mat);const key=Math.floor(pos.x/batchCell)+':'+Math.floor(pos.z/batchCell);if(!cells.has(key))cells.set(key,[]);cells.get(key).push(i);}
       if(cells.size<2)continue;
       for(const indices of cells.values()){
         const part=new THREE.InstancedMesh(o.geometry,o.material,indices.length);part.name=o.name+' spatial';
@@ -4322,11 +4367,10 @@ const PALACE_DATA=[{"id": "181574566", "name": "", "x": -207.39261322304003, "y"
     const normals=contactAO.renderOverride.bind(contactAO);contactAO.renderOverride=(...a)=>measure('normals',normals,a);
     const quad=contactAO.renderPass.bind(contactAO);contactAO.renderPass=(...a)=>measure(a[1]===contactAO.gtaoMaterial?'ao':a[1]===contactAO.pdMaterial?'denoise':'compose',quad,a);
   }
-  let resolutionTimer;
-  function setInteractionResolution(moving){
-    clearTimeout(resolutionTimer);
-    const apply=()=>{const ratio=Math.min(renderDPR,moving?1.5:2);if(renderer.getPixelRatio()===ratio)return;renderer.setPixelRatio(ratio);composer.setPixelRatio(ratio);dirty=true;};
-    if(moving)apply();else resolutionTimer=setTimeout(apply,240);
+  // Native quality is invariant during navigation; no interaction downsampling.
+  function setInteractionResolution(){
+    const ratio=Math.min(renderDPR,2);
+    if(renderer.getPixelRatio()!==ratio){renderer.setPixelRatio(ratio);composer.setPixelRatio(ratio);dirty=true;}
   }
   function resize() {
     const w = stage.clientWidth, h = stage.clientHeight;
@@ -4819,15 +4863,15 @@ if(STYLE==='real'&&y>196.4&&y<272.3&&x>-85.67-(y-196.09)*.0834&&x<-72.85-(y-196.
         Object.assign(sun.shadow.camera,{left:-span,right:span,top:span,bottom:-span});sun.shadow.camera.updateProjectionMatrix();renderer.shadowMap.needsUpdate=true;lastShadowUpdate=now;
         shadowAnchor.copy(target);shadowSpan=span;
       }
-      updateLEDRadiance(now);ledBloom.enabled=STYLE==='real'&&!coarse&&!navigationBusy&&videosPlaying>0;
+      updateLEDRadiance(now);ledBloom.enabled=STYLE==='real'&&!coarse&&videosPlaying>0;
       if(STYLE==='real'&&reflectionNext>=reflectionPoints.length&&localEnvs.length&&(ledProbeDirty||(videosPlaying>0&&now-ledLastProbe>4000))){refreshLEDReflections();ledProbeDirty=false;ledLastProbe=now;}
       const renderStart=performance.now();renderer.info.reset();
-      contactAO.enabled=STYLE==="real"&&!coarse&&!navigationBusy&&camera.position.y<80;
+      contactAO.enabled=STYLE==="real"&&!coarse&&camera.position.y<80;
       updateOcclusion();try{composer.render();}finally{restoreOcclusion();}
       if(qualityAuditMode&&W.on&&now-sceneReadyAt>7000&&!renderer.domElement.dataset.qualityPixels){const gl=renderer.getContext(),w=gl.drawingBufferWidth,h=gl.drawingBufferHeight,data=new Uint8Array(w*h*4),sample=[];gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,data);for(let y=0;y<144;y++)for(let x=0;x<256;x++){const i=(Math.floor((y+.5)*h/144)*w+Math.floor((x+.5)*w/256))*4;sample.push(data[i],data[i+1],data[i+2]);}renderer.domElement.dataset.qualityPixels=btoa(String.fromCharCode(...sample));}
       lastRenderMs=performance.now()-renderStart;perfSamples.push(lastRenderMs);if(perfSamples.length>60)perfSamples.shift();if(performance.now()>sceneReadyAt+5000){framePerf.push(lastRenderMs);if(framePerf.length>120)framePerf.shift();}
       if(new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){const loads=[];scene.traverse(o=>{if(o.isMesh&&o.visible&&o.geometry){const g=o.geometry,t=(g.index?g.index.count:g.attributes.position.count)/3*(o.isInstancedMesh?o.count:1);if(t>100000)loads.push({name:o.name||o.material?.name,triangles:t});}});renderer.domElement.dataset.meshLoads=JSON.stringify(loads.sort((a,b)=>b.triangles-a.triangles).slice(0,8));}
-      if (new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){lastInspect=now;renderer.domElement.dataset.renderStats = JSON.stringify({fps:frameIntervals.length?+(1000/(frameIntervals.reduce((a,b)=>a+b,0)/frameIntervals.length)).toFixed(1):null,renderMs:+lastRenderMs.toFixed(1),averageRenderMs:+(perfSamples.reduce((a,b)=>a+b,0)/perfSamples.length).toFixed(1),steadyCpuMedianMs:framePerf.length?+([...framePerf].sort((a,b)=>a-b)[Math.floor(framePerf.length/2)]).toFixed(1):null,steadySamples:framePerf.length,pixelRatio:renderer.getPixelRatio(),camera:[camera.position.x,camera.position.y,camera.position.z],optimizedInstances,spatialBatchAudit,collisionAudit,gpuTimes,gpuName,useReverseDepth,occlusionAudit,clipControl:!!gpuContext.getExtension("EXT_clip_control"),collisionCandidates:lastCollisionCandidates,collisionTotal:realCollisionTargets.length,cloudMode:'continuous-hdr-no-colour-key-v41',calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,style:STYLE,fixedDisplays:displaySpecs,mockupKeys:Object.keys(screenMeshes),civicOpenEdges:cityLandmarks.userData.closedEnvelopeOpenEdges,sharedBuildingMeshes:sharedBuildingMeshes.length,buriedGlass:glazingAudit.hits.length,facadeBuildings:facadeCoverage.buildings.size,designedSmallBuildings:facadeCoverage.designedSmall.size,detailedEntrances:facadeCoverage.entrances,removedPartyWallBays:facadeCoverage.hiddenPartyBays,stationEntrancesVisible:entranceGroup.visible,lightingPreset:"north-lowrise-v65",stationEntranceCount:stationEntrances.length,northLandmarks:Object.keys(northLandmarkProfiles),cityHallExitRefs:stationEntrances.filter(e=>e.name==='시청').map(e=>e.ref).sort((a,b)=>+a-+b),springHeight:20,cheongWaterDrop:4,cheongStairRisers:25,crosswalkCount:TRAFFIC_LAYOUT.length,mappedCrossingWays:new Set(CROSSING_WAYS.map(e=>e.id)).size,signalCrossings:TRAFFIC_LAYOUT.filter(e=>e.signals).length,plazaBoardBands,plazaSeats:plazaTrees.length,lumiDevelopedWidth:pathLength,lumiClearance,lumiOccluded,legacyVisible:root.children.filter(o=>o.visible&&CUSTOM_IDS.has(String(o.userData.osm_id||o.name.match(/^B_(\d+)(?:_|$)/)?.[1]))).length});}
+      if (new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){lastInspect=now;renderer.domElement.dataset.renderStats = JSON.stringify({frameP95Ms:frameIntervals.length?+([...frameIntervals].sort((a,b)=>a-b)[Math.floor((frameIntervals.length-1)*.95)]).toFixed(1):null,fps:frameIntervals.length?+(1000/(frameIntervals.reduce((a,b)=>a+b,0)/frameIntervals.length)).toFixed(1):null,renderMs:+lastRenderMs.toFixed(1),averageRenderMs:+(perfSamples.reduce((a,b)=>a+b,0)/perfSamples.length).toFixed(1),steadyCpuMedianMs:framePerf.length?+([...framePerf].sort((a,b)=>a-b)[Math.floor(framePerf.length/2)]).toFixed(1):null,steadySamples:framePerf.length,pixelRatio:renderer.getPixelRatio(),camera:[camera.position.x,camera.position.y,camera.position.z],optimizedInstances,staticMergeAudit,spatialBatchAudit,collisionAudit,gpuTimes,gpuName,useReverseDepth,occlusionAudit,clipControl:!!gpuContext.getExtension("EXT_clip_control"),collisionCandidates:lastCollisionCandidates,collisionTotal:realCollisionTargets.length,cloudMode:'continuous-hdr-no-colour-key-v41',calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,style:STYLE,fixedDisplays:displaySpecs,mockupKeys:Object.keys(screenMeshes),civicOpenEdges:cityLandmarks.userData.closedEnvelopeOpenEdges,sharedBuildingMeshes:sharedBuildingMeshes.length,buriedGlass:glazingAudit.hits.length,facadeBuildings:facadeCoverage.buildings.size,designedSmallBuildings:facadeCoverage.designedSmall.size,detailedEntrances:facadeCoverage.entrances,removedPartyWallBays:facadeCoverage.hiddenPartyBays,stationEntrancesVisible:entranceGroup.visible,lightingPreset:"reference-block-v66",stationEntranceCount:stationEntrances.length,northLandmarks:Object.keys(northLandmarkProfiles),cityHallExitRefs:stationEntrances.filter(e=>e.name==='시청').map(e=>e.ref).sort((a,b)=>+a-+b),springHeight:20,cheongWaterDrop:4,cheongStairRisers:25,crosswalkCount:TRAFFIC_LAYOUT.length,mappedCrossingWays:new Set(CROSSING_WAYS.map(e=>e.id)).size,signalCrossings:TRAFFIC_LAYOUT.filter(e=>e.signals).length,plazaBoardBands,plazaSeats:plazaTrees.length,lumiDevelopedWidth:pathLength,lumiClearance,lumiOccluded,legacyVisible:root.children.filter(o=>o.visible&&CUSTOM_IDS.has(String(o.userData.osm_id||o.name.match(/^B_(\d+)(?:_|$)/)?.[1]))).length});}
       const w = stage.clientWidth, h = stage.clientHeight;
       for(const pin of transitPins){v3.copy(pin.anchor).project(camera);const visible=v3.z>-1&&v3.z<1&&Math.abs(v3.x)<.98&&Math.abs(v3.y)<.98&&(pin.main||camera.position.distanceTo(pin.anchor)<200);pin.el.hidden=!visible;if(visible)pin.el.style.transform=`translate(${(v3.x*.5+.5)*w}px,${(-v3.y*.5+.5)*h}px) translate(-50%,-100%)`;}
       // Compact labels: one per place, bounded placement, preserve the visible media surfaces.
@@ -4879,7 +4923,7 @@ if(STYLE==='real'&&y>196.4&&y<272.3&&x>-85.67-(y-196.09)*.0834&&x<-72.85-(y-196.
   let reflectionNext=0;
   function captureNextReflection(){
     if(reflectionNext>=reflectionPoints.length)return;
-    if(navigationBusy||STYLE!=='real'){setTimeout(captureNextReflection,1200);return;}
+    if(navigationBusy||W.on||W.trans||STYLE!=='real'){setTimeout(captureNextReflection,1200);return;}
     const i=reflectionNext++,point=reflectionPoints[i],shadow=renderer.shadowMap.enabled;
     renderer.shadowMap.enabled=false;
     const rt=new THREE.WebGLCubeRenderTarget(128,{type:THREE.HalfFloatType}),probe=new THREE.CubeCamera(.5,1800,rt);probe.position.copy(B2T(...point));probe.update(renderer,scene);
