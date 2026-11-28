@@ -276,6 +276,7 @@ try {
   const FACADE = await facadeP;
   FACADE.push({"o": "446597149", "p": [[215.829, 652.369], [204.57, 666.117], [204.649, 670.28], [211.646, 673.197], [222.684, 676.158], [250, 671.778], [250, 645.524], [248.907, 644.921]], "g0": 0, "h": 61, "mh": 0, "nm": "\ud2b8\uc708\ud2b8\ub9ac\ud0c0\uc6cc B\ub3d9"});
   const CUSTOM_IDS=new Set(["518561406","518561409","1216351375","554305316","446597149","223158457","1126008672","1203377868","380883710","301276763", "301276764", "301276768", "301276781", "892361563", "1350696295",'1275728633','1569328903','1569328904','223418200','517072310','518561401','518561402','518561404','518561407','518561408','518561410','767889294','767889295','767889296','767889297','1415324506','767938365','767938364','767938363','1569328897','1569328898','1569328900','1569328901','1569328902','1569328913','1569328914','517072307','517072305','487584156','223158447','263587971','263588265','263587835','233593635','233593626','332565604','332565609','233593628','223165014','233593620','117914845','223158441','381941868','488367366','1215689854','1215689851','487584793','223418691','553495819','945718197','1551642257','1551642264','1551642263','1551642261','1551642260','332565601','142096701','233593634','233593644','332565589','141957150','233593636','332565595','332565598','332565607','233593618','332565599','196079106','1215689835','1215689839','543729862','518561416','1215689840','1551642268','1551642274','1551642256','196070803','512604960','233593645','554305305','537163293','537163294','1215689862','446597148','223158436','223158439','196076051','196076050','196077510','196077511','196070804','196077514','141957171','141957147','1222775675','1222775674','1222776681','554305273','537163288','518561421','142096702','141957173',"1170008834", "1170008836", "1170008837", "1170008838", "1170008839", "1170008840", "1415432340", "1415432341","181574566", "181574567", "181574569", "181574570", "181574572", "181574573", "181574578", "377289797", "377289803", "381755269", "381755270", "381755271", "776767573", "836895121", "170199440", "181574577", "181574580",'223158453','554305325','551917142','141957176','141957172','525629947','1350660485',"905653108","905653109","1126008677","1215689859","332565592","142096705","377289798","198561926","233593617","1203368740","1203368741"]);
+  for(const id of ['517933791','517933792','421742871','776764597','554305333','554305334','554305336','554305321','554305322','1223367982'])CUSTOM_IDS.add(id);
   const ROAD_MARKS = await fetch("road-markings.json").then(r=>r.json());
   const STREET_DETAILS=await fetch("street-details.json").then(r=>r.json());
   const gltf = await new Promise((ok, no) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(modelBuffer, "", ok, no));
@@ -2581,6 +2582,25 @@ try {
   }
   Object.assign(northLandmarkProfiles['487584793'],{name:'한국금융사박물관',kind:'museumBrick',stone:0xa96045,glass:0x4c605c,floors:5,ground:3.7,bay:3.2});
   for(const f of FACADE.filter(f=>f.o==='487584793'))f.h=19.0; // 5 storeys confirmed; height photo estimate
+  // v65: circled northern low-rise footprints. Only Jongno Culture Center has
+  // a matched exterior photograph. Other identities/elevations remain provisional.
+  const northLowrise65=[
+    ['517933791','종로문화원 기존 청사',0x885e50,2,3.3,true],
+    ['517933792','송현동 경계 저층동 517933792',0xb6b0a0,2,3.4,false],
+    ['421742871','삼청로 경계 저층동 421742871',0xb6b7ae,2,3.5,false],
+    ['776764597','율곡로 경계 저층동 776764597',0xaaa797,1,3.6,false],
+    ['554305333','중학동 저층동 554305333',0xa18c7e,3,3.6,false],
+    ['554305334','중학동 저층동 554305334',0xc1b9a8,3,3.5,false],
+    ['554305336','중학동 저층동 554305336',0xb5b3a6,2,3.4,false],
+    ['554305321','중학동 저층동 554305321',0xb7b4a7,1,3.5,false],
+    ['554305322','중학동 저층동 554305322',0xaaa89c,1,3.2,false],
+    ['1223367982','경복궁 서남측 부속동 1223367982',0xb9b4a8,2,3.6,false]
+  ];
+  for(const [id,name,stone,floors,ground,verifiedPhoto] of northLowrise65){
+    CUSTOM_IDS.add(id);northLandmarkProfiles[id]={name,kind:'northLowrise65',stone,glass:0x536260,bay:3.1,floors,ground,verifiedPhoto};
+    // Two storeys are documented by Jongno council; 7.2m is a photo proportion estimate.
+    if(verifiedPhoto)for(const f of FACADE.filter(f=>f.o===id)){f.h=7.2;f.mh=0;}
+  }
   for(const [id,pr] of Object.entries(northLandmarkProfiles)){
     let parts=FACADE.filter(f=>f.o===id);if(!parts.length)continue;
     if(id==='332565599'){const basePart=parts.find(f=>f.mh===0),height=Math.max(...parts.map(f=>f.h));if(basePart)parts=[{...basePart,h:height,mh:0}];}
@@ -2674,8 +2694,8 @@ try {
     if(pr.kind==='dtower')parts=parts.flatMap(f=>{const c=[f.p.reduce((s,v)=>s+v[0],0)/f.p.length,f.p.reduce((s,v)=>s+v[1],0)/f.p.length],cuts=[0,.36,.70,1];return [0,1,2].map(j=>({...f,mh:f.h*cuts[j],h:f.h*cuts[j+1],p:f.p.map(v=>[c[0]+(v[0]-c[0])*[.96,1,.93][j]+[.6,-.3,.8][j],c[1]+(v[1]-c[1])*[.98,.95,1][j]])}));});
     const sk='northStone'+id,gk='northGlass'+id,mk='northMetal'+id,dk='northDark'+id;
     civicMats[sk]=stoneFinish(pr.name+' clean facade',pr.stone,0);civicMats[sk].customProgramCacheKey=()=> 'landmark-stone-scan-v29';
-    if(pr.kind==='museumBrick'){
-      civicMats[sk]=withWorld(new THREE.MeshStandardMaterial({name:'Museum red brick',color:0xaf654e,roughness:.88}),'',`
+    if(pr.kind==='museumBrick'||pr.verifiedPhoto){
+      civicMats[sk]=withWorld(new THREE.MeshStandardMaterial({name:pr.name+' fired brick',color:pr.verifiedPhoto?pr.stone:0xaf654e,roughness:.88}),'',`
         vec3 ax=abs(normalize(vWNor));vec2 st=ax.x>ax.z?vWPos.zy:vWPos.xy;
         vec2 uv=vec2(st.x/.24+mod(floor(st.y/.08),2.)*.5,st.y/.08);vec2 f=fract(uv),aa=fwidth(uv);
         float mortar=1.-smoothstep(.035,.035+max(aa.x,aa.y),min(min(f.x,1.-f.x),min(f.y,1.-f.y)));
@@ -2687,6 +2707,39 @@ try {
     const northCompile=civicMats[gk].onBeforeCompile;civicMats[gk].onBeforeCompile=sh=>{northCompile(sh);sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform vec3 uNorthTint;').replace('roughnessFactor=.075+', 'roughnessFactor=.095+').replace('diffuseColor.rgb=roomColour;','diffuseColor.rgb=mix(roomColour,uNorthTint,.23);');};civicMats[gk].customProgramCacheKey=()=> 'landmark-glass-tint-v29';
     civicMats[mk]=new THREE.MeshStandardMaterial({name:pr.name+' metal frame',color:pr.kind==='school'?0x754348:pr.kind==='four'?0xa9ada6:0x7e8887,metalness:.68,roughness:.29});
     civicMats[dk]=new THREE.MeshStandardMaterial({name:pr.name+' recessed spandrel',color:0x323d3d,metalness:.15,roughness:.42});
+    if(pr.kind==='northLowrise65'){
+      const trim='lowTrim'+id;civicMats[trim]=stoneFinish(pr.name+' sill and plinth',0xbab8ad,0);
+      for(const f of parts){
+        const p=f.p,H=f.h-(f.mh||0),base=f.g0+(f.mh||0);
+        mappedBody(p,base,H,civicMats[sk],pr.name+' mapped envelope');
+        const roof=p.map(v=>[v[0],v[1]]);mappedBody(roof,base+H,.12,civicMats[mk],pr.name+' roof edge');
+        let area=0;for(let i=0;i<p.length;i++)area+=p[i][0]*p[(i+1)%p.length][1]-p[(i+1)%p.length][0]*p[i][1];
+        for(let i=0;i<p.length;i++){
+          const a=p[i],b=p[(i+1)%p.length],L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L<2)continue;
+          const dx=(b[0]-a[0])/L,dy=(b[1]-a[1])/L,nx=Math.sign(area)*dy,ny=-Math.sign(area)*dx,r=Math.atan2(dy,dx);
+          const box=(key,t,z,w,h,d=.10,offset=.12)=>cb(key,a[0]+dx*t+nx*offset,a[1]+dy*t+ny*offset,base+z,w,d,h,r);
+          const front=pr.verifiedPhoto?ny<-.55:L>7;
+          box(trim,L/2,.18,L,.36,.16,.09);box(mk,L/2,H+.08,L,.10,.24,.10);
+          const bays=Math.max(1,Math.round(L/(pr.verifiedPhoto?4.5:3.2))),bw=L/bays,fh=H/pr.floors;
+          for(let j=0;j<pr.floors;j++)for(let k=0;k<bays;k++){
+            const t=(k+.5)*bw,isDoor=front&&j===0&&k===Math.floor(bays/2),w=isDoor?Math.min(1.65,bw*.75):Math.min(pr.verifiedPhoto?1.45:1.65,bw*.6),h=isDoor?2.35:Math.min(1.75,fh*.52),z=isDoor?h/2+.12:j*fh+fh*.54;
+            box(dk,t,z,w+.20,h+.20,.07,.055);box(gk,t,z,w,h,.035,.11);
+            for(const off of [-w/2,w/2])box(mk,t+off,z,.065,h+.1,.12,.16);
+            for(const off of [-h/2,h/2])box(mk,t,z+off,w,.065,.12,.16);
+            box(mk,t,z,.045,h,.08,.18);box(mk,t,z-.12,w,.04,.07,.18);
+            if(!isDoor)box(trim,t,z-h/2-.07,w+.24,.10,.32,.18);
+            if(isDoor){box(mk,t,z-.25,.045,.42,.05,.23);for(let st=0;st<2;st++)box(trim,t,.05+st*.06,w+.45,.1,.65-st*.2,.42-st*.1);}
+          }
+          if(pr.verifiedPhoto&&front){
+            // Photo: opaque red-brick ground floor, paired small windows and central doorway.
+            box(dk,L*.55,H*.48,L*.53,.62,.11,.17);
+            for(const t of [L*.32,L*.65]){box(dk,t,H*.75,.34,1.75,.06,.07);box(gk,t,H*.75,.19,1.58,.025,.11);}
+          }
+          // Modest downpipe, not a fabricated roof penthouse.
+          box(mk,.22,H*.47,.065,H*.91,.07,.17);
+        }
+      }continue;
+    }
     const total=Math.max(...parts.map(f=>f.h));
     for(const f of parts){
       const p=f.p,base=f.g0+(f.mh||0),H=f.h-(f.mh||0),podium=H<20,top=f.h===total;
@@ -4323,6 +4376,8 @@ const PALACE_DATA=[{"id": "181574566", "name": "", "x": -207.39261322304003, "y"
   if(detailView==='park51'){camera.position.copy(B2T(-65,355,64));controls.target.copy(B2T(-143,432,2));controls.update();}
   if(detailView==='shelter50'){camera.position.copy(B2T(-94,441,4));controls.target.copy(B2T(-76,419,1.5));controls.update();}
   if(detailView==='origin47'){camera.position.copy(B2T(-64,-132,34));controls.target.copy(B2T(-122,-74,5));controls.update();}
+  if(detailView==='culture65'){camera.position.copy(B2T(242,770,15));controls.target.copy(B2T(223,729,4));controls.update();}
+  if(detailView==='north65'){camera.position.copy(B2T(350,930,165));controls.target.copy(B2T(80,650,8));controls.update();}
   if(detailView==='fountain47'){camera.position.copy(B2T(-112,107,20));controls.target.copy(B2T(-78,146,4));controls.update();}
   if(detailView==='lumi17'){camera.position.copy(B2T(-83,83,22));controls.target.copy(B2T(-133,119,21));controls.update();}
   if(detailView==='cathedral38'){camera.position.copy(B2T(-118,-328,38));controls.target.copy(B2T(-160,-278,11));controls.update();}
@@ -4772,7 +4827,7 @@ if(STYLE==='real'&&y>196.4&&y<272.3&&x>-85.67-(y-196.09)*.0834&&x<-72.85-(y-196.
       if(qualityAuditMode&&W.on&&now-sceneReadyAt>7000&&!renderer.domElement.dataset.qualityPixels){const gl=renderer.getContext(),w=gl.drawingBufferWidth,h=gl.drawingBufferHeight,data=new Uint8Array(w*h*4),sample=[];gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,data);for(let y=0;y<144;y++)for(let x=0;x<256;x++){const i=(Math.floor((y+.5)*h/144)*w+Math.floor((x+.5)*w/256))*4;sample.push(data[i],data[i+1],data[i+2]);}renderer.domElement.dataset.qualityPixels=btoa(String.fromCharCode(...sample));}
       lastRenderMs=performance.now()-renderStart;perfSamples.push(lastRenderMs);if(perfSamples.length>60)perfSamples.shift();if(performance.now()>sceneReadyAt+5000){framePerf.push(lastRenderMs);if(framePerf.length>120)framePerf.shift();}
       if(new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){const loads=[];scene.traverse(o=>{if(o.isMesh&&o.visible&&o.geometry){const g=o.geometry,t=(g.index?g.index.count:g.attributes.position.count)/3*(o.isInstancedMesh?o.count:1);if(t>100000)loads.push({name:o.name||o.material?.name,triangles:t});}});renderer.domElement.dataset.meshLoads=JSON.stringify(loads.sort((a,b)=>b.triangles-a.triangles).slice(0,8));}
-      if (new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){lastInspect=now;renderer.domElement.dataset.renderStats = JSON.stringify({fps:frameIntervals.length?+(1000/(frameIntervals.reduce((a,b)=>a+b,0)/frameIntervals.length)).toFixed(1):null,renderMs:+lastRenderMs.toFixed(1),averageRenderMs:+(perfSamples.reduce((a,b)=>a+b,0)/perfSamples.length).toFixed(1),steadyCpuMedianMs:framePerf.length?+([...framePerf].sort((a,b)=>a-b)[Math.floor(framePerf.length/2)]).toFixed(1):null,steadySamples:framePerf.length,pixelRatio:renderer.getPixelRatio(),camera:[camera.position.x,camera.position.y,camera.position.z],optimizedInstances,spatialBatchAudit,collisionAudit,gpuTimes,gpuName,useReverseDepth,occlusionAudit,clipControl:!!gpuContext.getExtension("EXT_clip_control"),collisionCandidates:lastCollisionCandidates,collisionTotal:realCollisionTargets.length,cloudMode:'continuous-hdr-no-colour-key-v41',calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,style:STYLE,fixedDisplays:displaySpecs,mockupKeys:Object.keys(screenMeshes),civicOpenEdges:cityLandmarks.userData.closedEnvelopeOpenEdges,sharedBuildingMeshes:sharedBuildingMeshes.length,buriedGlass:glazingAudit.hits.length,facadeBuildings:facadeCoverage.buildings.size,designedSmallBuildings:facadeCoverage.designedSmall.size,detailedEntrances:facadeCoverage.entrances,removedPartyWallBays:facadeCoverage.hiddenPartyBays,stationEntrancesVisible:entranceGroup.visible,lightingPreset:"quality-preserving-depth-v64",stationEntranceCount:stationEntrances.length,northLandmarks:Object.keys(northLandmarkProfiles),cityHallExitRefs:stationEntrances.filter(e=>e.name==='시청').map(e=>e.ref).sort((a,b)=>+a-+b),springHeight:20,cheongWaterDrop:4,cheongStairRisers:25,crosswalkCount:TRAFFIC_LAYOUT.length,mappedCrossingWays:new Set(CROSSING_WAYS.map(e=>e.id)).size,signalCrossings:TRAFFIC_LAYOUT.filter(e=>e.signals).length,plazaBoardBands,plazaSeats:plazaTrees.length,lumiDevelopedWidth:pathLength,lumiClearance,lumiOccluded,legacyVisible:root.children.filter(o=>o.visible&&CUSTOM_IDS.has(String(o.userData.osm_id||o.name.match(/^B_(\d+)(?:_|$)/)?.[1]))).length});}
+      if (new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){lastInspect=now;renderer.domElement.dataset.renderStats = JSON.stringify({fps:frameIntervals.length?+(1000/(frameIntervals.reduce((a,b)=>a+b,0)/frameIntervals.length)).toFixed(1):null,renderMs:+lastRenderMs.toFixed(1),averageRenderMs:+(perfSamples.reduce((a,b)=>a+b,0)/perfSamples.length).toFixed(1),steadyCpuMedianMs:framePerf.length?+([...framePerf].sort((a,b)=>a-b)[Math.floor(framePerf.length/2)]).toFixed(1):null,steadySamples:framePerf.length,pixelRatio:renderer.getPixelRatio(),camera:[camera.position.x,camera.position.y,camera.position.z],optimizedInstances,spatialBatchAudit,collisionAudit,gpuTimes,gpuName,useReverseDepth,occlusionAudit,clipControl:!!gpuContext.getExtension("EXT_clip_control"),collisionCandidates:lastCollisionCandidates,collisionTotal:realCollisionTargets.length,cloudMode:'continuous-hdr-no-colour-key-v41',calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,style:STYLE,fixedDisplays:displaySpecs,mockupKeys:Object.keys(screenMeshes),civicOpenEdges:cityLandmarks.userData.closedEnvelopeOpenEdges,sharedBuildingMeshes:sharedBuildingMeshes.length,buriedGlass:glazingAudit.hits.length,facadeBuildings:facadeCoverage.buildings.size,designedSmallBuildings:facadeCoverage.designedSmall.size,detailedEntrances:facadeCoverage.entrances,removedPartyWallBays:facadeCoverage.hiddenPartyBays,stationEntrancesVisible:entranceGroup.visible,lightingPreset:"north-lowrise-v65",stationEntranceCount:stationEntrances.length,northLandmarks:Object.keys(northLandmarkProfiles),cityHallExitRefs:stationEntrances.filter(e=>e.name==='시청').map(e=>e.ref).sort((a,b)=>+a-+b),springHeight:20,cheongWaterDrop:4,cheongStairRisers:25,crosswalkCount:TRAFFIC_LAYOUT.length,mappedCrossingWays:new Set(CROSSING_WAYS.map(e=>e.id)).size,signalCrossings:TRAFFIC_LAYOUT.filter(e=>e.signals).length,plazaBoardBands,plazaSeats:plazaTrees.length,lumiDevelopedWidth:pathLength,lumiClearance,lumiOccluded,legacyVisible:root.children.filter(o=>o.visible&&CUSTOM_IDS.has(String(o.userData.osm_id||o.name.match(/^B_(\d+)(?:_|$)/)?.[1]))).length});}
       const w = stage.clientWidth, h = stage.clientHeight;
       for(const pin of transitPins){v3.copy(pin.anchor).project(camera);const visible=v3.z>-1&&v3.z<1&&Math.abs(v3.x)<.98&&Math.abs(v3.y)<.98&&(pin.main||camera.position.distanceTo(pin.anchor)<200);pin.el.hidden=!visible;if(visible)pin.el.style.transform=`translate(${(v3.x*.5+.5)*w}px,${(-v3.y*.5+.5)*h}px) translate(-50%,-100%)`;}
       // Compact labels: one per place, bounded placement, preserve the visible media surfaces.
