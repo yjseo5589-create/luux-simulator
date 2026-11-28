@@ -1170,6 +1170,10 @@ try {
   // 나무: 실사 보기에서는 블렌더로 구운 스캔 나무 이미지(tree_real.png)를 십자 판 두 장에 붙여 같은 자리에
   const clayTrees = [];
   scene.traverse((o) => { if (o.isInstancedMesh) clayTrees.push(o); });
+  // Keep the broader tree crown proportions in the clay view as well.
+  {const tm=new THREE.Matrix4(),tp=new THREE.Vector3(),tq=new THREE.Quaternion(),ts=new THREE.Vector3();
+   for(const tree of clayTrees){for(let i=0;i<tree.count;i++){tree.getMatrixAt(i,tm);tm.decompose(tp,tq,ts);ts.x*=1.22;ts.z*=1.22;tm.compose(tp,tq,ts);tree.setMatrixAt(i,tm);}tree.instanceMatrix.needsUpdate=true;}}
+
   const treeTex = new THREE.TextureLoader().load("game/tree_impostor.png", () => { dirty = true; });
   treeTex.colorSpace = THREE.SRGBColorSpace; treeTex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const realTrees = (() => {
@@ -1202,8 +1206,8 @@ try {
       const H = 8.5 + ((k * 0.7548776662) % 1) * 2.5;  // 실사 렌더와 같은 가로수 높이 8.5~11m
       // Stable per-tree crown orientation and age variation, shared by near mesh and far impostor.
       q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),(k*.61803398875%1)*Math.PI*2));
-      const crown=.73+.10*((k*.41421356)%1);
-      m4.compose(pos, q, sc.set(H*crown, H * (0.92 + 0.16 * ((k * 0.381966) % 1)), H*(1.52-crown)*.98));
+      const crown=.90+.16*((k*.41421356)%1);
+      m4.compose(pos, q, sc.set(H*crown, H * (0.92 + 0.16 * ((k * 0.381966) % 1)), H*(1.88-crown)*.98));
       inst.setColorAt(k,new THREE.Color().setRGB(.94+.06*((k*.271828)%1),.97+.03*((k*.141421)%1),.91+.08*((k*.173205)%1)));
       inst.setMatrixAt(k, m4);
     }
@@ -1561,6 +1565,9 @@ try {
               for(const dz of [-.55,.65])add('dark',wx+nx*.21,wy+ny*.21,z+dz,w,.06,.055,rot);
               add('stone',wx+nx*.27,wy+ny*.27,z-h*.5-.12,w+.25,.43,.15,rot);
               add('stone',wx+nx*.20,wy+ny*.20,z+h*.5+.15,w+.3,.28,.22,rot);
+              // Historic window hood: shallow projecting cap and small end returns.
+              add('stone',wx+nx*.27,wy+ny*.27,z+h*.5+.29,w+.42,.38,.075,rot);
+              for(const side of [-1,1])add('stone',wx+dx*side*(w*.5+.10)+nx*.22,wy+dy*side*(w*.5+.10)+ny*.22,z+h*.5+.06,.10,.30,.19,rot);
             }
           }
           for(let k=0;k<=n;k++){
@@ -1568,6 +1575,10 @@ try {
             add('tile',px+nx*.20,py+ny*.20,g0+10.6,.48,.36,13.5,rot);
             for(const off of [-.18,0,.18])add('stone',px+dx*off+nx*.39,py+dy*off+ny*.39,g0+10.6,.07,.09,13.3,rot);
             add('stone',px+nx*.31,py+ny*.31,g0+17.25,.76,.5,.32,rot);
+            // Stepped pilaster capital and base, following the museum elevation photo.
+            add('stone',px+nx*.27,py+ny*.27,g0+16.97,.62,.43,.17,rot);
+            add('stone',px+nx*.33,py+ny*.33,g0+17.47,.84,.54,.10,rot);
+            add('stone',px+nx*.25,py+ny*.25,g0+3.93,.64,.42,.18,rot);
           }
           if(front){
             add('stone',cx+nx*.35,cy+ny*.35,g0+18.6,3.1,.55,1.0,rot);
@@ -3698,7 +3709,7 @@ const PALACE_DATA=[{"id": "181574566", "name": "", "x": -207.39261322304003, "y"
       parts.forEach(p=>p.visible=real);
       if(!real){last.set(Infinity,Infinity,Infinity);return;}
       if(last.distanceToSquared(camera.position)<1)return;last.copy(camera.position);
-      const candidates=positions.map((p,i)=>({i,d:p.distanceToSquared(camera.position)})).filter(q=>!excludedTrees.has(q.i)&&q.d<18*18).sort((a,b)=>a.d-b.d).slice(0,cap);
+      const candidates=positions.map((p,i)=>({i,d:p.distanceToSquared(camera.position)})).filter(q=>!excludedTrees.has(q.i)&&q.d<34*34).sort((a,b)=>a.d-b.d).slice(0,cap);
       if(candidates.length!==previous.length||candidates.some((q,k)=>q.i!==previous[k]))renderer.shadowMap.needsUpdate=true;
       for(const i of previous)realTrees.setMatrixAt(i,transforms[i]);previous=candidates.map(q=>q.i);
       candidates.forEach(({i},k)=>{parts.forEach(p=>{p.setMatrixAt(k,transforms[i]);const tint=new THREE.Color();realTrees.getColorAt(i,tint);p.setColorAt(k,tint);});realTrees.setMatrixAt(i,zero);});
@@ -4555,7 +4566,7 @@ if(STYLE==='real'&&y>196.4&&y<272.3&&x>-85.67-(y-196.09)*.0834&&x<-72.85-(y-196.
       contactAO.enabled=STYLE==="real"&&!coarse&&!navigationBusy&&camera.position.y<80;
       composer.render();lastRenderMs=performance.now()-renderStart;perfSamples.push(lastRenderMs);if(perfSamples.length>60)perfSamples.shift();if(performance.now()>sceneReadyAt+5000){framePerf.push(lastRenderMs);if(framePerf.length>120)framePerf.shift();}
       if(new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){const loads=[];scene.traverse(o=>{if(o.isMesh&&o.visible&&o.geometry){const g=o.geometry,t=(g.index?g.index.count:g.attributes.position.count)/3*(o.isInstancedMesh?o.count:1);if(t>100000)loads.push({name:o.name||o.material?.name,triangles:t});}});renderer.domElement.dataset.meshLoads=JSON.stringify(loads.sort((a,b)=>b.triangles-a.triangles).slice(0,8));}
-      if (new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){lastInspect=now;renderer.domElement.dataset.renderStats = JSON.stringify({renderMs:+lastRenderMs.toFixed(1),averageRenderMs:+(perfSamples.reduce((a,b)=>a+b,0)/perfSamples.length).toFixed(1),steadyCpuMedianMs:framePerf.length?+([...framePerf].sort((a,b)=>a-b)[Math.floor(framePerf.length/2)]).toFixed(1):null,steadySamples:framePerf.length,pixelRatio:renderer.getPixelRatio(),camera:[camera.position.x,camera.position.y,camera.position.z],optimizedInstances,cloudMode:'continuous-hdr-no-colour-key-v41',calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,style:STYLE,fixedDisplays:displaySpecs,mockupKeys:Object.keys(screenMeshes),civicOpenEdges:cityLandmarks.userData.closedEnvelopeOpenEdges,sharedBuildingMeshes:sharedBuildingMeshes.length,buriedGlass:glazingAudit.hits.length,facadeBuildings:facadeCoverage.buildings.size,designedSmallBuildings:facadeCoverage.designedSmall.size,detailedEntrances:facadeCoverage.entrances,removedPartyWallBays:facadeCoverage.hiddenPartyBays,stationEntrancesVisible:entranceGroup.visible,lightingPreset:"natural-facade-glass-foliage-v58",stationEntranceCount:stationEntrances.length,northLandmarks:Object.keys(northLandmarkProfiles),cityHallExitRefs:stationEntrances.filter(e=>e.name==='시청').map(e=>e.ref).sort((a,b)=>+a-+b),springHeight:20,cheongWaterDrop:4,cheongStairRisers:25,crosswalkCount:TRAFFIC_LAYOUT.length,mappedCrossingWays:new Set(CROSSING_WAYS.map(e=>e.id)).size,signalCrossings:TRAFFIC_LAYOUT.filter(e=>e.signals).length,plazaBoardBands,plazaSeats:plazaTrees.length,lumiDevelopedWidth:pathLength,lumiClearance,lumiOccluded,legacyVisible:root.children.filter(o=>o.visible&&CUSTOM_IDS.has(String(o.userData.osm_id||o.name.match(/^B_(\d+)(?:_|$)/)?.[1]))).length});}
+      if (new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){lastInspect=now;renderer.domElement.dataset.renderStats = JSON.stringify({renderMs:+lastRenderMs.toFixed(1),averageRenderMs:+(perfSamples.reduce((a,b)=>a+b,0)/perfSamples.length).toFixed(1),steadyCpuMedianMs:framePerf.length?+([...framePerf].sort((a,b)=>a-b)[Math.floor(framePerf.length/2)]).toFixed(1):null,steadySamples:framePerf.length,pixelRatio:renderer.getPixelRatio(),camera:[camera.position.x,camera.position.y,camera.position.z],optimizedInstances,cloudMode:'continuous-hdr-no-colour-key-v41',calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,style:STYLE,fixedDisplays:displaySpecs,mockupKeys:Object.keys(screenMeshes),civicOpenEdges:cityLandmarks.userData.closedEnvelopeOpenEdges,sharedBuildingMeshes:sharedBuildingMeshes.length,buriedGlass:glazingAudit.hits.length,facadeBuildings:facadeCoverage.buildings.size,designedSmallBuildings:facadeCoverage.designedSmall.size,detailedEntrances:facadeCoverage.entrances,removedPartyWallBays:facadeCoverage.hiddenPartyBays,stationEntrancesVisible:entranceGroup.visible,lightingPreset:"photo-checked-ilmin-crowns-v59",stationEntranceCount:stationEntrances.length,northLandmarks:Object.keys(northLandmarkProfiles),cityHallExitRefs:stationEntrances.filter(e=>e.name==='시청').map(e=>e.ref).sort((a,b)=>+a-+b),springHeight:20,cheongWaterDrop:4,cheongStairRisers:25,crosswalkCount:TRAFFIC_LAYOUT.length,mappedCrossingWays:new Set(CROSSING_WAYS.map(e=>e.id)).size,signalCrossings:TRAFFIC_LAYOUT.filter(e=>e.signals).length,plazaBoardBands,plazaSeats:plazaTrees.length,lumiDevelopedWidth:pathLength,lumiClearance,lumiOccluded,legacyVisible:root.children.filter(o=>o.visible&&CUSTOM_IDS.has(String(o.userData.osm_id||o.name.match(/^B_(\d+)(?:_|$)/)?.[1]))).length});}
       const w = stage.clientWidth, h = stage.clientHeight;
       for(const pin of transitPins){v3.copy(pin.anchor).project(camera);const visible=v3.z>-1&&v3.z<1&&Math.abs(v3.x)<.98&&Math.abs(v3.y)<.98&&(pin.main||camera.position.distanceTo(pin.anchor)<200);pin.el.hidden=!visible;if(visible)pin.el.style.transform=`translate(${(v3.x*.5+.5)*w}px,${(-v3.y*.5+.5)*h}px) translate(-50%,-100%)`;}
       // Compact labels: one per place, bounded placement, preserve the visible media surfaces.
