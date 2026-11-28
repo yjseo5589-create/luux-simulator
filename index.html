@@ -883,13 +883,13 @@ try {
        vec3 wallC = uWall * (0.94 + 0.06 * hsh(vec2(floor(U/3.0),floor(v/2.0))));
        wallC = mix(wallC, vec3(0.12, 0.115, 0.11), 0.55 * isG);
        float st = hsh(vec2(floor(U * 6.0), 1.7));
-       float dirt = clamp((st - 0.55) * 2.2, 0.0, 1.0) * uDirt * 0.35 + clamp(1.0 - H / 3.0, 0.0, 1.0) * 0.25;
+       float dirt = clamp((st - 0.55) * 2.2, 0.0, 1.0) * uDirt * 0.16 + clamp(1.0 - H / 3.0, 0.0, 1.0) * 0.10;
        wallC = mix(wallC, vec3(0.06, 0.055, 0.05), clamp(dirt, 0.0, 1.0) * (1.0 - uGlass));
        if(uLandmark==1.0){gWin=wall*smoothstep(.36-aa.y,.36+aa.y,fv)*(1.-smoothstep(.88-aa.y,.88+aa.y,fv));wallC=vec3(.57,.62,.60);glassC=vec3(.075,.115,.12);}
        if (uLandmark == 2.0) { gWin = 0.0; wallC = uWall * 0.78; }
        vec2 stoneUV = (an.x>an.z?vWPos.zy:vWPos.xy)*.25;
        vec3 stoneTex = texture2D(uStoneMap,stoneUV).rgb;
-       wallC *= mix(.78,1.12,dot(stoneTex,vec3(.2126,.7152,.0722)));
+       wallC *= mix(.93,1.045,dot(stoneTex,vec3(.2126,.7152,.0722)));
        // Recess shadows in the glazing frame, with antialiased borders.
        float edge=min(min(cu,1.0-cu),min(fv,1.0-fv));
        glassC*=mix(.65,1.0,smoothstep(.02,.12,edge));
@@ -1016,7 +1016,7 @@ try {
      float seed=hsh(floor(vOrigin.xz*1.3)+vOrigin.y);
      float occupied=step(.78,hsh(floor(vOrigin.xz/7.)+floor(vOrigin.y/3.4)));
      roomEmission=vec3(.018,.014,.009)*occupied;
-     vec3 back=mix(vec3(.035,.041,.044),vec3(.105,.093,.073),seed);
+     vec3 back=mix(vec3(.035,.041,.044),vec3(.078,.075,.067),seed);
      roomColour=back;
      if(abs(hit.y)>.995)roomColour*=hit.y>0.?1.30:.43;
      if(abs(hit.x)>.995)roomColour*=.64;
@@ -1024,7 +1024,7 @@ try {
      roomColour=mix(roomColour,vec3(.026,.030,.032),cabinet*.75);
      float ceilingLight=step(abs(hit.x),.52)*step(abs(hit.z),.76)*step(.995,hit.y);
      roomColour+=ceilingLight*vec3(.10,.095,.083)*step(.7,seed);
-     float blind=step(.63,seed)*step(1.-fract(seed*5.)*.7,p.y);
+     float blind=step(.78,seed)*step(1.-fract(seed*5.)*.7,p.y);
      float slatAA=clamp(fwidth(p.y)*38.,.002,.5);
      float slat=.78+.22*smoothstep(.22-slatAA,.22+slatAA,fract(p.y*38.));
      roomColour=mix(roomColour,vec3(.14,.145,.136)*slat,blind*.83);
@@ -1035,7 +1035,7 @@ try {
      `vec2 paneUV=clamp((vPanePos.xy-uPane.xy)/uPane.zw,0.,1.);
        float perimeter=min(min(paneUV.x,1.-paneUV.x),min(paneUV.y,1.-paneUV.y));
        float deposit=(1.-smoothstep(.008,.065,perimeter))*.045;
-       roughnessFactor=.075+.022*hsh(floor(vOrigin.xz*.2)+floor(vOrigin.y*.25))+deposit;`);
+       roughnessFactor=.12+.035*hsh(floor(vOrigin.xz*.2)+floor(vOrigin.y*.25))+deposit;`);
     const compile=mat.onBeforeCompile;
     mat.onBeforeCompile=sh=>{
       compile(sh);
@@ -1072,7 +1072,7 @@ try {
       vec3 detail=texture2D(uFinish,finishUV).rgb;
       vec2 jointUV=uv/vec2(${name.startsWith('Kyobo')?'.30,.075':'1.2,.65'});vec2 edge=abs(fract(jointUV)-.5);
       vec2 aa=fwidth(jointUV);float seam=max(smoothstep(.492-aa.x,.5,edge.x),smoothstep(.488-aa.y,.5,edge.y));
-      diffuseColor.rgb*=${(name.startsWith('SFC')||name.startsWith('Subway'))?'clamp(.64+dot(detail,vec3(.333))*1.8,.72,1.16)':'mix(.86,1.10,dot(detail,vec3(.333)))'}*(1.-seam*.065);
+      diffuseColor.rgb*=${(name.startsWith('SFC')||name.startsWith('Subway'))?'clamp(.90+dot(detail,vec3(.333))*.35,.92,1.06)':'mix(.94,1.06,dot(detail,vec3(.333)))'}*(1.-seam*.065);
       float base=exp(-max(vWPos.y,0.)*.8);diffuseColor.rgb*=1.-base*.07;
       float rain=hsh(vec2(floor(uv.x*9.),17.));float ledge=exp(-fract(uv.y/.65)*9.);
       float stain=pow(rain,7.)*ledge;diffuseColor.rgb*=1.-stain*.035;
@@ -1177,7 +1177,7 @@ try {
     for (const rot of [0, Math.PI / 3, 2 * Math.PI / 3]) {
       const c = Math.cos(rot), sn = Math.sin(rot), b0 = P.length / 3;
       for (const [x, y, u, v] of [[-0.5, 0, 0, 0], [0.5, 0, 1, 0], [0.5, 1, 1, 1], [-0.5, 1, 0, 1]]) {
-        P.push(x * AR * c, y, x * AR * sn); UV.push(u, v); NN.push(x * c * 0.45, 0.85, x * sn * 0.45);
+        P.push(x * AR * c, y, x * AR * sn); UV.push(u, v); NN.push(x * c * 1.2, .25 + y * .30, x * sn * 1.2);
       }
       I.push(b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3);
     }
@@ -1186,13 +1186,13 @@ try {
     g.setAttribute("uv", new THREE.Float32BufferAttribute(UV, 2));
     g.setAttribute("normal", new THREE.Float32BufferAttribute(NN, 3));
     g.setIndex(I);
-    const mat = new THREE.MeshPhysicalMaterial({name:'Distant foliage diffuse',roughness:1,metalness:0,specularIntensity:0,map:treeTex,alphaTest:.34,alphaToCoverage:true,side:THREE.DoubleSide,emissiveMap:treeTex,emissive:0xb5c3a8,emissiveIntensity:.065});
+    const mat = new THREE.MeshPhysicalMaterial({name:'Distant foliage diffuse',roughness:1,metalness:0,specularIntensity:0,map:treeTex,alphaTest:.28,alphaToCoverage:true,side:THREE.DoubleSide,emissiveMap:treeTex,emissive:0xb5c3a8,emissiveIntensity:.025});
     mat.color.setRGB(.94,.97,.90);
     mat.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
       float foliage=step(diffuseColor.r*.94,diffuseColor.g)*step(diffuseColor.b*1.04,diffuseColor.g);
       float leafShadow=1.-smoothstep(.025,.18,dot(diffuseColor.rgb,vec3(.2126,.7152,.0722)));
       diffuseColor.rgb+=foliage*leafShadow*vec3(.016,.023,.009);`);};
-    mat.customProgramCacheKey=()=> 'whole-leaf-impostor-lit-v32';
+    mat.customProgramCacheKey=()=> 'whole-leaf-rounded-normals-v58';
     const n = clayTrees.reduce((a, t) => a + t.count, 0);
     const inst = new THREE.InstancedMesh(g, mat, n);
     const m4 = new THREE.Matrix4(), pos = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
@@ -3658,7 +3658,7 @@ const PALACE_DATA=[{"id": "181574566", "name": "", "x": -207.39261322304003, "y"
   }
   const nearTree = loadedAssets.tree;
   const nearFoliage = (()=>{
-    const cap=matchMedia('(pointer:coarse)').matches?1:2, parts=[];
+    const cap=matchMedia('(pointer:coarse)').matches?2:4, parts=[];
     nearTree.scene.updateMatrixWorld(true);
     nearTree.scene.traverse(o=>{if(!o.isMesh)return;
       const geo=floatGeometry(o.geometry).applyMatrix4(o.matrixWorld),mat=o.material;
@@ -3666,7 +3666,7 @@ const PALACE_DATA=[{"id": "181574566", "name": "", "x": -207.39261322304003, "y"
       if(leaf&&mat.map){mat.map.generateMipmaps=true;mat.map.minFilter=THREE.LinearMipmapLinearFilter;mat.map.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());mat.map.needsUpdate=true;}
       mat.transparent=false;mat.alphaTest=leaf?.28:0;mat.alphaToCoverage=leaf;
       mat.side=leaf?THREE.DoubleSide:THREE.FrontSide;mat.roughness=leaf?.9:1;
-      if(leaf){mat.roughnessMap=null;mat.normalMap=null;mat.envMapIntensity=1.10;mat.color.set(0xcbd4bc);mat.emissiveMap=mat.map;mat.emissive.set(0xcbd5ad);mat.emissiveIntensity=.012;}
+      if(leaf){mat.roughnessMap=null;mat.normalMap=null;mat.envMapIntensity=1.10;mat.color.set(0xc2cbb1);mat.emissiveMap=mat.map;mat.emissive.set(0xcbd5ad);mat.emissiveIntensity=.012;}
       if(leaf){mat.onBeforeCompile=sh=>{
         sh.uniforms.uFoliageSun={value:hdrSunDir};
         sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform vec3 uFoliageSun;');
@@ -3677,8 +3677,8 @@ const PALACE_DATA=[{"id": "181574566", "name": "", "x": -207.39261322304003, "y"
           float facing=abs(dot(normalize(vViewPosition),normal));
           vec3 sunlight=normalize(mat3(viewMatrix)*uFoliageSun);
           float backLight=pow(max(0.,-dot(normal,sunlight)),1.5);
-          totalEmissiveRadiance+=diffuseColor.rgb*(vec3(.038,.044,.031)+vec3(.20,.15,.065)*backLight*(.45+.55*(1.-facing)));`);
-      };mat.customProgramCacheKey=()=> 'leaf-sunset-transmission-v32';}
+          totalEmissiveRadiance+=diffuseColor.rgb*(vec3(.038,.044,.031)+vec3(.13,.115,.055)*backLight*(.45+.55*(1.-facing)));`);
+      };mat.customProgramCacheKey=()=> 'leaf-natural-transmission-v58';}
       const inst=new THREE.InstancedMesh(geo,mat,cap);inst.count=0;inst.frustumCulled=false;
       inst.castShadow=true;inst.receiveShadow=true;
       if(leaf)inst.customDepthMaterial=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,map:mat.map,alphaMap:mat.alphaMap,alphaTest:.28,side:THREE.DoubleSide});
@@ -4555,7 +4555,7 @@ if(STYLE==='real'&&y>196.4&&y<272.3&&x>-85.67-(y-196.09)*.0834&&x<-72.85-(y-196.
       contactAO.enabled=STYLE==="real"&&!coarse&&!navigationBusy&&camera.position.y<80;
       composer.render();lastRenderMs=performance.now()-renderStart;perfSamples.push(lastRenderMs);if(perfSamples.length>60)perfSamples.shift();if(performance.now()>sceneReadyAt+5000){framePerf.push(lastRenderMs);if(framePerf.length>120)framePerf.shift();}
       if(new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){const loads=[];scene.traverse(o=>{if(o.isMesh&&o.visible&&o.geometry){const g=o.geometry,t=(g.index?g.index.count:g.attributes.position.count)/3*(o.isInstancedMesh?o.count:1);if(t>100000)loads.push({name:o.name||o.material?.name,triangles:t});}});renderer.domElement.dataset.meshLoads=JSON.stringify(loads.sort((a,b)=>b.triangles-a.triangles).slice(0,8));}
-      if (new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){lastInspect=now;renderer.domElement.dataset.renderStats = JSON.stringify({renderMs:+lastRenderMs.toFixed(1),averageRenderMs:+(perfSamples.reduce((a,b)=>a+b,0)/perfSamples.length).toFixed(1),steadyCpuMedianMs:framePerf.length?+([...framePerf].sort((a,b)=>a-b)[Math.floor(framePerf.length/2)]).toFixed(1):null,steadySamples:framePerf.length,pixelRatio:renderer.getPixelRatio(),camera:[camera.position.x,camera.position.y,camera.position.z],optimizedInstances,cloudMode:'continuous-hdr-no-colour-key-v41',calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,style:STYLE,fixedDisplays:displaySpecs,mockupKeys:Object.keys(screenMeshes),civicOpenEdges:cityLandmarks.userData.closedEnvelopeOpenEdges,sharedBuildingMeshes:sharedBuildingMeshes.length,buriedGlass:glazingAudit.hits.length,facadeBuildings:facadeCoverage.buildings.size,designedSmallBuildings:facadeCoverage.designedSmall.size,detailedEntrances:facadeCoverage.entrances,removedPartyWallBays:facadeCoverage.hiddenPartyBays,stationEntrancesVisible:entranceGroup.visible,lightingPreset:"warm-side-light-reference1-v57",stationEntranceCount:stationEntrances.length,northLandmarks:Object.keys(northLandmarkProfiles),cityHallExitRefs:stationEntrances.filter(e=>e.name==='시청').map(e=>e.ref).sort((a,b)=>+a-+b),springHeight:20,cheongWaterDrop:4,cheongStairRisers:25,crosswalkCount:TRAFFIC_LAYOUT.length,mappedCrossingWays:new Set(CROSSING_WAYS.map(e=>e.id)).size,signalCrossings:TRAFFIC_LAYOUT.filter(e=>e.signals).length,plazaBoardBands,plazaSeats:plazaTrees.length,lumiDevelopedWidth:pathLength,lumiClearance,lumiOccluded,legacyVisible:root.children.filter(o=>o.visible&&CUSTOM_IDS.has(String(o.userData.osm_id||o.name.match(/^B_(\d+)(?:_|$)/)?.[1]))).length});}
+      if (new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){lastInspect=now;renderer.domElement.dataset.renderStats = JSON.stringify({renderMs:+lastRenderMs.toFixed(1),averageRenderMs:+(perfSamples.reduce((a,b)=>a+b,0)/perfSamples.length).toFixed(1),steadyCpuMedianMs:framePerf.length?+([...framePerf].sort((a,b)=>a-b)[Math.floor(framePerf.length/2)]).toFixed(1):null,steadySamples:framePerf.length,pixelRatio:renderer.getPixelRatio(),camera:[camera.position.x,camera.position.y,camera.position.z],optimizedInstances,cloudMode:'continuous-hdr-no-colour-key-v41',calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,style:STYLE,fixedDisplays:displaySpecs,mockupKeys:Object.keys(screenMeshes),civicOpenEdges:cityLandmarks.userData.closedEnvelopeOpenEdges,sharedBuildingMeshes:sharedBuildingMeshes.length,buriedGlass:glazingAudit.hits.length,facadeBuildings:facadeCoverage.buildings.size,designedSmallBuildings:facadeCoverage.designedSmall.size,detailedEntrances:facadeCoverage.entrances,removedPartyWallBays:facadeCoverage.hiddenPartyBays,stationEntrancesVisible:entranceGroup.visible,lightingPreset:"natural-facade-glass-foliage-v58",stationEntranceCount:stationEntrances.length,northLandmarks:Object.keys(northLandmarkProfiles),cityHallExitRefs:stationEntrances.filter(e=>e.name==='시청').map(e=>e.ref).sort((a,b)=>+a-+b),springHeight:20,cheongWaterDrop:4,cheongStairRisers:25,crosswalkCount:TRAFFIC_LAYOUT.length,mappedCrossingWays:new Set(CROSSING_WAYS.map(e=>e.id)).size,signalCrossings:TRAFFIC_LAYOUT.filter(e=>e.signals).length,plazaBoardBands,plazaSeats:plazaTrees.length,lumiDevelopedWidth:pathLength,lumiClearance,lumiOccluded,legacyVisible:root.children.filter(o=>o.visible&&CUSTOM_IDS.has(String(o.userData.osm_id||o.name.match(/^B_(\d+)(?:_|$)/)?.[1]))).length});}
       const w = stage.clientWidth, h = stage.clientHeight;
       for(const pin of transitPins){v3.copy(pin.anchor).project(camera);const visible=v3.z>-1&&v3.z<1&&Math.abs(v3.x)<.98&&Math.abs(v3.y)<.98&&(pin.main||camera.position.distanceTo(pin.anchor)<200);pin.el.hidden=!visible;if(visible)pin.el.style.transform=`translate(${(v3.x*.5+.5)*w}px,${(-v3.y*.5+.5)*h}px) translate(-50%,-100%)`;}
       // Compact labels: one per place, bounded placement, preserve the visible media surfaces.
