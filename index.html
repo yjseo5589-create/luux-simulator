@@ -182,6 +182,7 @@ button{transition:background-color .16s,color .16s,transform .16s}button:active{
 /* Upload uses the exact same compact neutral glass control as swap/delete. */
 .ibtn{width:24px;height:24px;border-radius:9px;flex:0 0 24px;display:grid;place-items:center;padding:0;border:1px solid rgba(255,255,255,.82);background:rgba(255,255,255,.38);box-shadow:inset 0 1px 0 rgba(255,255,255,.65);backdrop-filter:blur(16px) saturate(145%);-webkit-backdrop-filter:blur(16px) saturate(145%);color:var(--body)}
 .ibtn svg{width:15px;height:15px;stroke-width:2}.ibtn:hover{background:rgba(255,255,255,.68)}.acts{width:56px;gap:8px}.ibtn[hidden]{display:none}
+.time-divider{width:1px;background:var(--line);margin:7px 4px}.stylesw{white-space:nowrap}@media(max-width:600px){.stylesw button{min-width:42px;padding:6px 9px}}
 </style>
 
 <div id="stage" aria-label="광화문~서울광장 3D 모형"></div>
@@ -219,8 +220,8 @@ button{transition:background-color .16s,color .16s,transform .16s}button:active{
   </svg>
 </button>
 <div class="walkhint" id="walkhint" role="status"></div>
-<div class="stylesw" id="stylesw" role="group" aria-label="보기 방식">
-  <button data-s="clay" aria-pressed="true">클레이</button><button data-s="real" aria-pressed="false">실사</button>
+<div class="stylesw" id="stylesw" role="group" aria-label="보기 방식과 시간대">
+  <button data-s="clay" aria-pressed="true">클레이</button><button data-s="real" aria-pressed="false">실사</button><span class="time-divider" aria-hidden="true"></span><button data-time="day" aria-pressed="true">낮</button><button data-time="night" aria-pressed="false">밤</button>
 </div>
 <div class="joy" id="joy" hidden aria-hidden="true"><i></i></div>
 <div class="credit">지도 © OpenStreetMap 기여자 · 환경 Poly Haven (CC0) · 궁궐 자료 국가유산청</div>
@@ -316,6 +317,9 @@ try {
   renderer.toneMappingExposure = 1.0;
   stage.appendChild(renderer.domElement);
 
+  let timeOfDay='day';
+  try{timeOfDay=localStorage.getItem('luux-time-of-day')==='night'?'night':'day';}catch(e){}
+  const nightAmount={value:0};
   const scene = new THREE.Scene();
   // One world-space sun direction drives clouds, direct light and the baked reflection sky.
   const capturedSunDir=hdrSunDir.clone();
@@ -350,11 +354,11 @@ try {
   scene.add(floor);
   // 하늘: 카메라를 따라다니는 큰 구. 지평선 아래 방향은 페이지 바탕색이라 위에서 내려다볼 땐 지금과 같고,
   // 눕혀서 볼 때만 지평선→천정 그라데이션이 보임
-  const skyU = { cloudYaw:{value:cloudYaw}, cloudElevationScale:{value:cloudElevationScale}, golden:{value:1}, cloudHDR:{value:skyHDR}, sunsetDir:{value:hdrSunDir}, bottom: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, zenith: { value: new THREE.Color() } };
+  const skyU = { nightAmount, cloudYaw:{value:cloudYaw}, cloudElevationScale:{value:cloudElevationScale}, golden:{value:1}, cloudHDR:{value:skyHDR}, sunsetDir:{value:hdrSunDir}, bottom: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, zenith: { value: new THREE.Color() } };
   const sky = new THREE.Mesh(new THREE.SphereGeometry(4000, 32, 16), new THREE.ShaderMaterial({
     uniforms: skyU, side: THREE.BackSide, depthWrite: false, depthTest: false,
     vertexShader: "varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-    fragmentShader: `uniform float cloudYaw; uniform float cloudElevationScale; uniform vec3 bottom; uniform vec3 horizon; uniform vec3 zenith; uniform float golden; uniform sampler2D cloudHDR; uniform vec3 sunsetDir; varying vec3 vDir;
+    fragmentShader: `uniform float nightAmount; uniform float cloudYaw; uniform float cloudElevationScale; uniform vec3 bottom; uniform vec3 horizon; uniform vec3 zenith; uniform float golden; uniform sampler2D cloudHDR; uniform vec3 sunsetDir; varying vec3 vDir;
       void main(){ float h = normalize(vDir).y;
         vec3 up = mix(horizon, zenith, smoothstep(0.0, 0.45, h));
         vec3 color=mix(bottom,up,smoothstep(-.03,.01,h));
@@ -381,6 +385,11 @@ try {
           color=mix(graded,clearSky,haze);
           color+=vec3(.16,.12,.065)*pow(max(0.,mu),12.)*low;
           color=mix(vec3(.25,.29,.34),color,smoothstep(-.16,.015,h));
+        }
+        if(nightAmount>.5){
+          vec3 nightSky=mix(vec3(.024,.032,.055),vec3(.003,.008,.024),smoothstep(0.,.7,max(h,0.)));
+          float luminance=dot(color,vec3(.2126,.7152,.0722));
+          color=nightSky+vec3(.012,.016,.025)*min(luminance,1.8);
         }
         gl_FragColor=vec4(color,1.);
         #include <tonemapping_fragment>
@@ -475,7 +484,7 @@ try {
     for(const entry of ledLights){
       entry.light.visible=STYLE==='real';if(!entry.light.visible)continue;
       const tex=screenMeshes[entry.key].mesh.material.map,img=tex?.image;if(!img||img.readyState!==undefined&&img.readyState<2)continue;
-      try{ledContext.drawImage(img,0,0,16,8);const d=ledContext.getImageData(0,0,16,8).data;let r=0,g=0,b=0;for(let i=0;i<d.length;i+=4){r+=d[i];g+=d[i+1];b+=d[i+2];}entry.light.color.setRGB(r/32640,g/32640,b/32640,THREE.SRGBColorSpace);entry.light.intensity=.65;}catch(e){entry.light.intensity=0;}
+      try{ledContext.drawImage(img,0,0,16,8);const d=ledContext.getImageData(0,0,16,8).data;let r=0,g=0,b=0;for(let i=0;i<d.length;i+=4){r+=d[i];g+=d[i+1];b+=d[i+2];}entry.light.color.setRGB(r/32640,g/32640,b/32640,THREE.SRGBColorSpace);entry.light.intensity=timeOfDay==='night'?1.8:.65;}catch(e){entry.light.intensity=0;}
     }
   }
   const defaultScreenMat = () => (typeof STYLE !== "undefined" && STYLE === "real" ? screenBasic : screenMat);
@@ -1025,8 +1034,8 @@ try {
   function architecturalGlass(name, pane) {
     const heroGlass=name.startsWith('DongA')||name.startsWith('Ilmin');
     const mat=new THREE.MeshPhysicalMaterial({name,color:0xffffff,metalness:0,roughness:.10,ior:1.52,specularIntensity:1.0,clearcoat:.04,clearcoatRoughness:.15,envMapIntensity:1.08});
-    mat.userData.uniforms={uPane:{value:new THREE.Vector4(...pane)}};
-    withWorld(mat,`uniform vec4 uPane; varying vec3 vPanePos; varying vec3 vRight; varying vec3 vUp; varying vec3 vOrigin; vec3 roomColour; vec3 roomEmission;`,
+    mat.userData.uniforms={uNight:nightAmount,uPane:{value:new THREE.Vector4(...pane)}};
+    withWorld(mat,`uniform float uNight; uniform vec4 uPane; varying vec3 vPanePos; varying vec3 vRight; varying vec3 vUp; varying vec3 vOrigin; vec3 roomColour; vec3 roomEmission;`,
     `vec2 p=(vPanePos.xy-uPane.xy)/uPane.zw;
      vec3 eye=normalize(cameraPosition-vWPos);
      vec3 wn=normalize(cross(vRight,vUp));
@@ -1038,7 +1047,7 @@ try {
      vec3 hit=start+ray*travel;
      float seed=hsh(floor(vOrigin.xz*1.3)+vOrigin.y);
      float occupied=step(.78,hsh(floor(vOrigin.xz/7.)+floor(vOrigin.y/3.4)));
-     roomEmission=vec3(.018,.014,.009)*occupied;
+     roomEmission=mix(vec3(.018,.014,.009),vec3(.32,.23,.13),uNight)*occupied;
      vec3 back=mix(vec3(.035,.041,.044),vec3(.078,.075,.067),seed);
      roomColour=back;
      if(abs(hit.y)>.995)roomColour*=hit.y>0.?1.30:.43;
@@ -4243,7 +4252,15 @@ const PALACE_DATA=[{"id": "181574566", "name": "", "x": -207.39261322304003, "y"
   const lampClusters=new Map(),lampWorld=new THREE.Vector3();root.traverse(o=>{if(!o.isMesh||o.material?.name!=='LampMetal')return;const p=o.geometry.attributes.position;for(let i=0;i<p.count;i++){lampWorld.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld);const h=lampWorld.y-gz(lampWorld.x,-lampWorld.z);if(h<6.5||h>13)continue;const key=Math.round(lampWorld.x/8)+','+Math.round(lampWorld.z/8),old=lampClusters.get(key);if(!old||lampWorld.y>old.y)lampClusters.set(key,lampWorld.clone());}});
   const lampGlow=new THREE.MeshStandardMaterial({name:'Warm LED street luminaire',color:0xffe5c3,emissive:0xffe5c3,emissiveIntensity:3,roughness:.4});
   for(const p of lampClusters.values()){const lamp=new THREE.Mesh(new THREE.BoxGeometry(.65,.06,.26),lampGlow);lamp.position.copy(p);nightFixtures.add(lamp);eveningAnchors.push(p.clone().add(new THREE.Vector3(0,-.2,0)));}
-  function updateEveningLights(){nightFixtures.visible=false;for(const l of eveningLights){l.visible=false;l.intensity=0;}}
+  let lastNightLightUpdate=-Infinity;
+  function updateEveningLights(){
+    const on=STYLE==='real'&&timeOfDay==='night';nightFixtures.visible=on;
+    for(const l of eveningLights){l.visible=on;l.intensity=on?8:0;}
+    if(!on||performance.now()-lastNightLightUpdate<250)return;
+    lastNightLightUpdate=performance.now();
+    const near=eveningAnchors.map(p=>({p,d:p.distanceToSquared(camera.position)})).sort((a,b)=>a.d-b.d).slice(0,4);
+    eveningLights.forEach((l,i)=>{l.visible=!!near[i]&&near[i].d<80*80;if(near[i])l.position.copy(near[i].p);});
+  }
   let optimizedInstances=0;
   const instanceBuckets=new Map();
   for(const o of cityLandmarks.children){if(!o.isMesh||o.isInstancedMesh||Array.isArray(o.material)||o.geometry.type!=='BoxGeometry')continue;const k=o.material.uuid+JSON.stringify(o.geometry.parameters);if(!instanceBuckets.has(k))instanceBuckets.set(k,[]);instanceBuckets.get(k).push(o);}
@@ -4357,13 +4374,42 @@ const PALACE_DATA=[{"id": "181574566", "name": "", "x": -207.39261322304003, "y"
     sky.visible=true;skyU.golden.value=real?1:0;const spray=scene.getObjectByName("Cheonggye fine spray");if(spray)spray.visible=real;const mj=scene.getObjectByName("Myeongnyang water jets");if(mj)mj.visible=real;const fountainJets=scene.getObjectByName("Candle fountain water jets");if(fountainJets)fountainJets.visible=real;
     if(!real){sun.target.position.copy(mid);Object.assign(sun.shadow.camera,{left:-760,right:760,top:760,bottom:-760});sun.shadow.camera.updateProjectionMatrix();}
     scene.fog = real ? new THREE.FogExp2(0xc9c3b4, 0.00010) : null;  // 먼 곳만 살짝 뿌옇게(전체 보기에서도 또렷하게)
-    document.querySelectorAll("#stylesw button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.s === STYLE)));
+    document.querySelectorAll("#stylesw button[data-s]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.s === STYLE)));
     try { localStorage.setItem(STYLE_KEY, STYLE); } catch (e) {}
     if (typeof applyTheme === "function") applyTheme();
     dirty = true;
   }
-  document.querySelectorAll("#stylesw button").forEach((b) => b.addEventListener("click", () => setStyle(b.dataset.s)));
+  document.querySelectorAll("#stylesw button[data-s]").forEach((b) => b.addEventListener("click", () => setStyle(b.dataset.s)));
 
+  function applyTimeLighting(){
+    const night=timeOfDay==='night',real=STYLE==='real';
+    renderer.domElement.dataset.timeOfDay=timeOfDay;
+    nightAmount.value=night?1:0;
+    if(night){
+      hemi.intensity=real?.38:.65;hemi.color.set(0x94afd6);hemi.groundColor.set(0x485369);
+      sun.intensity=real?.12:.30;sun.color.set(0x9bbcf4);
+      renderer.toneMappingExposure=real?1.05:1;
+      scene.environmentIntensity=real?.13:1;
+      scene.background=new THREE.Color(0x101827);
+      if(scene.fog)scene.fog.color.set(0x101827);
+    }
+    for(const m of reflectionMaterials){
+      if(m.userData.dayIntensity===undefined)m.userData.dayIntensity=m.envMapIntensity;
+      if(m.userData.dayEnv===undefined)m.userData.dayEnv=m.envMap;
+      m.envMapIntensity=m.userData.dayIntensity*(night?.14:1);
+      m.envMap=night?envMap:(m.userData.dayEnv||envMap);
+    }
+    for(const entry of Object.values(screenMeshes)){
+      const m=entry.mesh.material;
+      if(m!==screenMat&&m.emissiveMap)m.emissiveIntensity=night?1.15:1.65;
+    }
+    document.querySelectorAll('[data-time]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.time===timeOfDay)));
+    updateEveningLights();renderer.shadowMap.needsUpdate=true;
+  }
+  document.querySelectorAll('[data-time]').forEach(b=>b.addEventListener('click',()=>{
+    timeOfDay=b.dataset.time;try{localStorage.setItem('luux-time-of-day',timeOfDay);}catch(e){}
+    setStyle(STYLE);
+  }));
   // ---------- 테마 ----------
   const applyTheme = () => {
     const c = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
@@ -4375,6 +4421,7 @@ const PALACE_DATA=[{"id": "181574566", "name": "", "x": -207.39261322304003, "y"
     skyU.horizon.value.set(realSky ? "#d3dde8" : dark ? "#2a3240" : "#eef2f7");
     skyU.zenith.value.set(realSky ? "#4f86c9" : dark ? "#12161e" : "#c6d6ea");
     if (STYLE === "real") scene.background=new THREE.Color(0xa8b6c8);
+    applyTimeLighting();
     dirty = true;
   };
   applyTheme();
@@ -4980,14 +5027,14 @@ if(STYLE==='real'&&y>196.4&&y<272.3&&x>-85.67-(y-196.09)*.0834&&x<-72.85-(y-196.
         shadowAnchor.copy(target);shadowSpan=span;
       }
       updateLEDRadiance(now);ledBloom.enabled=STYLE==='real'&&!coarse&&videosPlaying>0;
-      if(STYLE==='real'&&reflectionNext>=reflectionPoints.length&&localEnvs.length&&(ledProbeDirty||(videosPlaying>0&&now-ledLastProbe>4000))){refreshLEDReflections();ledProbeDirty=false;ledLastProbe=now;}
+      if(STYLE==='real'&&timeOfDay==='day'&&reflectionNext>=reflectionPoints.length&&localEnvs.length&&(ledProbeDirty||(videosPlaying>0&&now-ledLastProbe>4000))){refreshLEDReflections();ledProbeDirty=false;ledLastProbe=now;}
       const renderStart=performance.now();renderer.info.reset();
       contactAO.enabled=STYLE==="real"&&!coarse&&camera.position.y<80;
       updateOcclusion();try{composer.render();}finally{restoreOcclusion();}
       if(qualityAuditMode&&W.on&&now-sceneReadyAt>7000&&!renderer.domElement.dataset.qualityPixels){const gl=renderer.getContext(),w=gl.drawingBufferWidth,h=gl.drawingBufferHeight,data=new Uint8Array(w*h*4),sample=[];gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,data);for(let y=0;y<144;y++)for(let x=0;x<256;x++){const i=(Math.floor((y+.5)*h/144)*w+Math.floor((x+.5)*w/256))*4;sample.push(data[i],data[i+1],data[i+2]);}renderer.domElement.dataset.qualityPixels=btoa(String.fromCharCode(...sample));}
       lastRenderMs=performance.now()-renderStart;perfSamples.push(lastRenderMs);if(perfSamples.length>60)perfSamples.shift();if(performance.now()>sceneReadyAt+5000){framePerf.push(lastRenderMs);if(framePerf.length>120)framePerf.shift();}
       if(new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){const loads=[];scene.traverse(o=>{if(o.isMesh&&o.visible&&o.geometry){const g=o.geometry,t=(g.index?g.index.count:g.attributes.position.count)/3*(o.isInstancedMesh?o.count:1);if(t>100000)loads.push({name:o.name||o.material?.name,triangles:t});}});renderer.domElement.dataset.meshLoads=JSON.stringify(loads.sort((a,b)=>b.triangles-a.triangles).slice(0,8));}
-      if (new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){lastInspect=now;renderer.domElement.dataset.renderStats = JSON.stringify({frameP95Ms:frameIntervals.length?+([...frameIntervals].sort((a,b)=>a-b)[Math.floor((frameIntervals.length-1)*.95)]).toFixed(1):null,fps:frameIntervals.length?+(1000/(frameIntervals.reduce((a,b)=>a+b,0)/frameIntervals.length)).toFixed(1):null,renderMs:+lastRenderMs.toFixed(1),averageRenderMs:+(perfSamples.reduce((a,b)=>a+b,0)/perfSamples.length).toFixed(1),steadyCpuMedianMs:framePerf.length?+([...framePerf].sort((a,b)=>a-b)[Math.floor(framePerf.length/2)]).toFixed(1):null,steadySamples:framePerf.length,pixelRatio:renderer.getPixelRatio(),camera:[camera.position.x,camera.position.y,camera.position.z],optimizedInstances,staticMergeAudit,spatialBatchAudit,collisionAudit,gpuTimes,gpuName,useReverseDepth,fusedComposite,occlusionAudit,clipControl:!!gpuContext.getExtension("EXT_clip_control"),collisionCandidates:lastCollisionCandidates,collisionTotal:realCollisionTargets.length,cloudMode:'continuous-hdr-no-colour-key-v41',calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,style:STYLE,fixedDisplays:displaySpecs,mockupKeys:Object.keys(screenMeshes),civicOpenEdges:cityLandmarks.userData.closedEnvelopeOpenEdges,sharedBuildingMeshes:sharedBuildingMeshes.length,buriedGlass:glazingAudit.hits.length,facadeBuildings:facadeCoverage.buildings.size,designedSmallBuildings:facadeCoverage.designedSmall.size,detailedEntrances:facadeCoverage.entrances,removedPartyWallBays:facadeCoverage.hiddenPartyBays,stationEntrancesVisible:entranceGroup.visible,lightingPreset:"hero-reflections-v69",stationEntranceCount:stationEntrances.length,northLandmarks:Object.keys(northLandmarkProfiles),cityHallExitRefs:stationEntrances.filter(e=>e.name==='시청').map(e=>e.ref).sort((a,b)=>+a-+b),springHeight:20,cheongWaterDrop:4,cheongStairRisers:25,crosswalkCount:TRAFFIC_LAYOUT.length,mappedCrossingWays:new Set(CROSSING_WAYS.map(e=>e.id)).size,signalCrossings:TRAFFIC_LAYOUT.filter(e=>e.signals).length,plazaBoardBands,plazaSeats:plazaTrees.length,lumiDevelopedWidth:pathLength,lumiClearance,lumiOccluded,legacyVisible:root.children.filter(o=>o.visible&&CUSTOM_IDS.has(String(o.userData.osm_id||o.name.match(/^B_(\d+)(?:_|$)/)?.[1]))).length});}
+      if (new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){lastInspect=now;renderer.domElement.dataset.renderStats = JSON.stringify({frameP95Ms:frameIntervals.length?+([...frameIntervals].sort((a,b)=>a-b)[Math.floor((frameIntervals.length-1)*.95)]).toFixed(1):null,fps:frameIntervals.length?+(1000/(frameIntervals.reduce((a,b)=>a+b,0)/frameIntervals.length)).toFixed(1):null,renderMs:+lastRenderMs.toFixed(1),averageRenderMs:+(perfSamples.reduce((a,b)=>a+b,0)/perfSamples.length).toFixed(1),steadyCpuMedianMs:framePerf.length?+([...framePerf].sort((a,b)=>a-b)[Math.floor(framePerf.length/2)]).toFixed(1):null,steadySamples:framePerf.length,pixelRatio:renderer.getPixelRatio(),camera:[camera.position.x,camera.position.y,camera.position.z],optimizedInstances,staticMergeAudit,spatialBatchAudit,collisionAudit,gpuTimes,gpuName,useReverseDepth,fusedComposite,occlusionAudit,clipControl:!!gpuContext.getExtension("EXT_clip_control"),collisionCandidates:lastCollisionCandidates,collisionTotal:realCollisionTargets.length,cloudMode:'continuous-hdr-no-colour-key-v41',calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,style:STYLE,fixedDisplays:displaySpecs,mockupKeys:Object.keys(screenMeshes),civicOpenEdges:cityLandmarks.userData.closedEnvelopeOpenEdges,sharedBuildingMeshes:sharedBuildingMeshes.length,buriedGlass:glazingAudit.hits.length,facadeBuildings:facadeCoverage.buildings.size,designedSmallBuildings:facadeCoverage.designedSmall.size,detailedEntrances:facadeCoverage.entrances,removedPartyWallBays:facadeCoverage.hiddenPartyBays,stationEntrancesVisible:entranceGroup.visible,lightingPreset:"day-night-v70",timeOfDay,stationEntranceCount:stationEntrances.length,northLandmarks:Object.keys(northLandmarkProfiles),cityHallExitRefs:stationEntrances.filter(e=>e.name==='시청').map(e=>e.ref).sort((a,b)=>+a-+b),springHeight:20,cheongWaterDrop:4,cheongStairRisers:25,crosswalkCount:TRAFFIC_LAYOUT.length,mappedCrossingWays:new Set(CROSSING_WAYS.map(e=>e.id)).size,signalCrossings:TRAFFIC_LAYOUT.filter(e=>e.signals).length,plazaBoardBands,plazaSeats:plazaTrees.length,lumiDevelopedWidth:pathLength,lumiClearance,lumiOccluded,legacyVisible:root.children.filter(o=>o.visible&&CUSTOM_IDS.has(String(o.userData.osm_id||o.name.match(/^B_(\d+)(?:_|$)/)?.[1]))).length});}
       const w = stage.clientWidth, h = stage.clientHeight;
       for(const pin of transitPins){v3.copy(pin.anchor).project(camera);const visible=v3.z>-1&&v3.z<1&&Math.abs(v3.x)<.98&&Math.abs(v3.y)<.98&&(pin.main||camera.position.distanceTo(pin.anchor)<200);pin.el.hidden=!visible;if(visible)pin.el.style.transform=`translate(${(v3.x*.5+.5)*w}px,${(-v3.y*.5+.5)*h}px) translate(-50%,-100%)`;}
       // Compact labels: one per place, bounded placement, preserve the visible media surfaces.
@@ -5031,20 +5078,21 @@ if(STYLE==='real'&&y>196.4&&y<272.3&&x>-85.67-(y-196.09)*.0834&&x<-72.85-(y-196.
   function refreshLEDReflections(){
     for(const [i,point] of [[0,[-42,-28,25]],[1,[-40,34,9]]]){
       const rt=new THREE.WebGLCubeRenderTarget(i<2?256:128,{type:THREE.HalfFloatType}),probe=new THREE.CubeCamera(.5,1800,rt);probe.position.copy(B2T(...point));probe.update(renderer,scene);const pm=new THREE.PMREMGenerator(renderer),next=pm.fromCubemap(rt.texture).texture,old=localEnvs[i];localEnvs[i]=next;
-      for(const mat of reflectionMaterials)if(mat.envMap===old){mat.envMap=next;mat.needsUpdate=true;}old?.dispose();pm.dispose();rt.dispose();
+      for(const mat of reflectionMaterials)if(mat.envMap===old){mat.envMap=next;mat.userData.dayEnv=next;mat.needsUpdate=true;}old?.dispose();pm.dispose();rt.dispose();
     }
   }
   const reflectionPoints=[[-42,-28,25],[-40,34,9],[-93,-145,34],[77,-347,19],[-18,-124,30],[-127,3,35],[-40,290,28],[-30,160,31],[-113,118,19]];
-  for(const m of reflectionMaterials){m.envMapIntensity=Math.min(1.65,(m.envMapIntensity||1)*1.12);m.userData.resolvedProbe=Number.isInteger(m.userData.probeIndex)?m.userData.probeIndex:m.name.startsWith('Mod')?-1:/SFC/.test(m.name)?4:/Gwanghwamun/.test(m.name)?5:/City Hall|Library/.test(m.name)?3:/Koreana|Press Center/.test(m.name)?2:m.name.startsWith('Ilmin')?1:0;m.envMap=envMap;m.needsUpdate=true;}
+  for(const m of reflectionMaterials){m.envMapIntensity=Math.min(1.65,(m.userData.dayIntensity??m.envMapIntensity??1)*1.12);m.userData.resolvedProbe=Number.isInteger(m.userData.probeIndex)?m.userData.probeIndex:m.name.startsWith('Mod')?-1:/SFC/.test(m.name)?4:/Gwanghwamun/.test(m.name)?5:/City Hall|Library/.test(m.name)?3:/Koreana|Press Center/.test(m.name)?2:m.name.startsWith('Ilmin')?1:0;m.envMap=envMap;m.userData.dayIntensity=m.envMapIntensity;m.userData.dayEnv=envMap;m.needsUpdate=true;}
+  applyTimeLighting();
   let reflectionNext=0;
   function captureNextReflection(){
     if(reflectionNext>=reflectionPoints.length)return;
-    if(navigationBusy||W.on||W.trans||STYLE!=='real'){setTimeout(captureNextReflection,1200);return;}
+    if(navigationBusy||W.on||W.trans||STYLE!=='real'||timeOfDay==='night'){setTimeout(captureNextReflection,1200);return;}
     const i=reflectionNext++,point=reflectionPoints[i],shadow=renderer.shadowMap.enabled;
     renderer.shadowMap.enabled=false;
     const rt=new THREE.WebGLCubeRenderTarget(i<2?256:128,{type:THREE.HalfFloatType}),probe=new THREE.CubeCamera(.5,1800,rt);probe.position.copy(B2T(...point));probe.update(renderer,scene);
     const pm=new THREE.PMREMGenerator(renderer),next=pm.fromCubemap(rt.texture).texture;localEnvs[i]=next;pm.dispose();rt.dispose();renderer.shadowMap.enabled=shadow;
-    for(const m of reflectionMaterials)if(m.userData.resolvedProbe===i){m.envMap=next;m.needsUpdate=true;}
+    for(const m of reflectionMaterials)if(m.userData.resolvedProbe===i){m.envMap=next;m.userData.dayEnv=next;m.needsUpdate=true;}
     renderer.shadowMap.needsUpdate=true;dirty=true;
     setTimeout(captureNextReflection,450);
   }
