@@ -1,0 +1,90 @@
+{
+  "license": "CC0",
+  "provider": "Poly Haven",
+  "files": [
+    {
+      "name": "asphalt_01_diff.jpg",
+      "size": 739513,
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_01/asphalt_01_diff_1k.jpg",
+      "md5": "43c88946c38109d77a24456686a376f9"
+    },
+    {
+      "name": "asphalt_01_normal.jpg",
+      "size": 1237059,
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_01/asphalt_01_nor_gl_1k.jpg",
+      "md5": "ff3e4a0fc157cfa014fbcac68e662c38"
+    },
+    {
+      "name": "asphalt_01_rough.jpg",
+      "size": 344964,
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_01/asphalt_01_rough_1k.jpg",
+      "md5": "92ffad35bc543f59ffd9860c53a98214"
+    },
+    {
+      "name": "concrete_pavement_diff.jpg",
+      "size": 926197,
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_pavement/concrete_pavement_diff_1k.jpg",
+      "md5": "b7a0d071a3406d55a1c3e9a73a06df03"
+    },
+    {
+      "name": "concrete_pavement_normal.jpg",
+      "size": 1184345,
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_pavement/concrete_pavement_nor_gl_1k.jpg",
+      "md5": "025a1d4e910cf3e5b3d63ada43a791d8"
+    },
+    {
+      "name": "concrete_pavement_rough.jpg",
+      "size": 475799,
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_pavement/concrete_pavement_rough_1k.jpg",
+      "md5": "e5a0fc9831bad12c7b3779179aa706f7"
+    },
+    {
+      "name": "leafy_grass_diff.jpg",
+      "size": 1195394,
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_diff_1k.jpg",
+      "md5": "0dbc071e91d6905edfcfbe8eb785a1ab"
+    },
+    {
+      "name": "leafy_grass_normal.jpg",
+      "size": 1466049,
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_nor_gl_1k.jpg",
+      "md5": "8279e096e204ea326d57a318869f99df"
+    },
+    {
+      "name": "leafy_grass_rough.jpg",
+      "size": 511385,
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_rough_1k.jpg",
+      "md5": "05f6bb1383e12b327727d313c5899cf2"
+    },
+    {
+      "name": "concrete_wall_003_diff.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_003/concrete_wall_003_diff_1k.jpg",
+      "size": 264756,
+      "md5": "1277cc6bcfc8e4f074f9852fbf19b2d3"
+    },
+    {
+      "name": "concrete_wall_003_normal.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_003/concrete_wall_003_nor_gl_1k.jpg",
+      "size": 228062,
+      "md5": "ba9639f62ebd5434f5bd8fb97415c1ad"
+    },
+    {
+      "name": "concrete_wall_003_rough.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_003/concrete_wall_003_rough_1k.jpg",
+      "size": 258206,
+      "md5": "ab6b1e23e0040d5e467d27d10fad998e"
+    },
+    {
+      "name": "urban.hdr",
+      "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/urban_street_01_1k.hdr",
+      "size": 1840705,
+      "md5": "69ac95ef4aa6192317650a30a73d509e"
+    },
+    {
+      "name": "leaf_alpha.png",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/1k/jacaranda_tree/jacaranda_tree_leaves_alpha_1k.png",
+      "md5": "740214de7b900e30737009ff4ee2c01a",
+      "size": 506043
+    }
+  ]
+}
