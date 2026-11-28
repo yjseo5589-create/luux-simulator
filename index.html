@@ -976,8 +976,9 @@ try {
   pavement.name='Sejong granite pedestrian paving';
   pavement.map=graniteScan.map;pavement.normalMap=graniteScan.normalMap;pavement.roughnessMap=graniteScan.roughnessMap;
   pavement.color.set(0xb8bcb9);pavement.normalScale.set(.32,.32);
-  withWorld(pavement,'vec2 pavingUV; float pavingJoint; float pavingShade;',`
-    vec2 tile=vWPos.xz/.6;tile.x+=mod(floor(tile.y),2.)*.5;
+  withWorld(pavement,'vec2 pavingUV; float pavingJoint; float pavingShade; float heroPaving; float pavingRelief;',`
+    heroPaving=step(-48.,vWPos.x)*step(vWPos.x,34.)*step(-65.,vWPos.z)*step(vWPos.z,28.);
+    vec2 tile=vWPos.xz/mix(vec2(.6),vec2(.30,.60),heroPaving);tile.x+=mod(floor(tile.y),2.)*.5;
     vec2 f=fract(tile),aa=max(fwidth(tile),vec2(.0001));
     vec2 edge=min(f,1.-f);
     pavingJoint=1.-smoothstep(.003,.009+max(aa.x,aa.y),min(edge.x,edge.y));
@@ -985,6 +986,8 @@ try {
     pavingUV=vec2(.023,.022)+f*vec2(.285,.45);
     // Photo-scale aggregate remains millimetric; no high-contrast brick pattern at long range.
     pavingShade=mix(.94,1.045,id);
+    pavingShade=mix(pavingShade,mix(.97,1.025,id),heroPaving);
+    pavingRelief=heroPaving*.0012*smoothstep(.003,.018+max(aa.x,aa.y),min(edge.x,edge.y));
     float turning=step(.5,id);pavingUV=vec2(.023,.022)+mix(f,f.yx,turning)*vec2(.285,.45);
     float grime=1.-smoothstep(.012,.08,min(edge.x,edge.y));
     diffuseColor.rgb*=pavingShade*(1.-pavingJoint*.23)*(1.-grime*.055);`,
@@ -1007,13 +1010,20 @@ try {
     sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_maps>',`
       vec3 pavingN=texture2D(normalMap,pavingUV).xyz*2.-1.;
       pavingN.xy*=normalScale;
-      normal=normalize(tbn*pavingN);`);
+      normal=normalize(tbn*pavingN);
+      if(heroPaving>.5){
+        vec3 qx=dFdx(-vViewPosition),qy=dFdy(-vViewPosition);
+        vec3 rx=cross(qy,normal),ry=cross(normal,qx);float det=dot(qx,rx);
+        vec3 grad=sign(det)*(dFdx(pavingRelief)*rx+dFdy(pavingRelief)*ry);
+        normal=normalize(abs(det)*normal-grad);
+      }`);
   };
-  pavement.customProgramCacheKey=()=> 'sejong-granite-world-paving-v36';
+  pavement.customProgramCacheKey=()=> 'sejong-granite-world-paving-v68';
   // Close-range finishes use world scale; no baked lighting in surface colour.
   const MATERIAL_REFERENCE={graniteScanWidthMetres:1.8,glassIOR:1.52,daylightExposure:.9};
   const reflectionMaterials=[];
   function architecturalGlass(name, pane) {
+    const heroGlass=name.startsWith('DongA')||name.startsWith('Ilmin');
     const mat=new THREE.MeshPhysicalMaterial({name,color:0xffffff,metalness:0,roughness:.10,ior:1.52,specularIntensity:1.0,clearcoat:.04,clearcoatRoughness:.15,envMapIntensity:1.08});
     mat.userData.uniforms={uPane:{value:new THREE.Vector4(...pane)}};
     withWorld(mat,`uniform vec4 uPane; varying vec3 vPanePos; varying vec3 vRight; varying vec3 vUp; varying vec3 vOrigin; vec3 roomColour; vec3 roomEmission;`,
@@ -1044,11 +1054,12 @@ try {
      float edge=min(min(p.x,1.-p.x),min(p.y,1.-p.y));
      roomColour*=mix(.58,1.,smoothstep(.0,.075,edge));
      roomColour=mix(vec3(.047,.060,.065),roomColour,.72);
+     ${name==='Ilmin steel glass atrium'?`roomColour=mix(vec3(.11,.15,.145),vec3(.27,.29,.265),smoothstep(-.3,1.,hit.y));float floorRim=1.-smoothstep(.015,.045,abs(hit.y+.78));roomColour=mix(roomColour,vec3(.42,.44,.40),floorRim*.75);roomEmission=vec3(0.);`:''}
      diffuseColor.rgb=roomColour;${name==='DongAGlass'?'diffuseColor.rgb=mix(roomColour,vec3(.065,.082,.087),.22);':name.includes('Gwanghwamun')?'diffuseColor.rgb=mix(roomColour,vec3(.03,.065,.095),.42);':name.includes('SFC')?'diffuseColor.rgb=mix(roomColour,vec3(.055,.067,.072),.24);':name.includes('Kyobo')?'diffuseColor.rgb=mix(roomColour,vec3(.11,.17,.15),.46);':''}`,
      `vec2 paneUV=clamp((vPanePos.xy-uPane.xy)/uPane.zw,0.,1.);
        float perimeter=min(min(paneUV.x,1.-paneUV.x),min(paneUV.y,1.-paneUV.y));
        float deposit=(1.-smoothstep(.008,.065,perimeter))*.045;
-       roughnessFactor=.12+.035*hsh(floor(vOrigin.xz*.2)+floor(vOrigin.y*.25))+deposit;`);
+       roughnessFactor=${heroGlass?'.085+.018':'.12+.035'}*hsh(floor(vOrigin.xz*.2)+floor(vOrigin.y*.25))+deposit;`);
     const compile=mat.onBeforeCompile;
     mat.onBeforeCompile=sh=>{
       compile(sh);
@@ -1063,7 +1074,7 @@ try {
       sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
         vec2 paneUVN=clamp((vPanePos.xy-uPane.xy)/uPane.zw,0.,1.);
         vec3 paneRight=normalize(mat3(viewMatrix)*vRight),paneUp=normalize(mat3(viewMatrix)*vUp);
-        float bow=.0018+.0010*hsh(vOrigin.xz);
+        float bow=${heroGlass?'.0007+.0004':'.0018+.0010'}*hsh(vOrigin.xz);
         normal=normalize(normal+paneRight*sin(paneUVN.x*6.283)*bow+paneUp*sin(paneUVN.y*6.283)*bow);`);
     };
     reflectionMaterials.push(mat);return mat;
@@ -1103,31 +1114,56 @@ try {
     return m;
   }
   function aluminumFinish(){
-    const m=new THREE.MeshStandardMaterial({name:'DongA silver composite panels',color:0xbfc2c0,metalness:.48,roughness:.32});
-    return withWorld(m,'',`vec3 a=abs(normalize(vWNor));vec2 st=a.x>a.z?vWPos.zy:vWPos.xy;
-      vec2 cell=st/vec2(1.45,1.0);vec2 e=abs(fract(cell)-.5),aa=fwidth(cell);
-      float seams=max(smoothstep(.492-aa.x,.499,e.x),smoothstep(.490-aa.y,.499,e.y));
-      diffuseColor.rgb*=(1.-seams*.32)*(.98+.02*hsh(floor(cell)));`,
-      'roughnessFactor=.30+.035*hsh(floor(cell));');
+    const m=new THREE.MeshStandardMaterial({name:'DongA satin aluminium panels',color:0xc0c3c1,metalness:.65,roughness:.30,bumpMap:concrete.map});
+    withWorld(m,'',`vec3 a=abs(normalize(vWNor));vec2 st=a.x>a.z?vWPos.zy:vWPos.xy;
+      vec2 cell=st/vec2(1.45,1.0),f=fract(cell),edge=min(f,1.-f)*vec2(1.45,1.0);
+      float dist=min(edge.x,edge.y),aa=max(length(fwidth(st)),.0001);
+      float seams=1.-smoothstep(.003-aa,.006+aa,dist);
+      float panel=hsh(floor(cell));
+      diffuseColor.rgb*=(1.-seams*.27)*(.99+.02*panel);
+      float panelHeight=.0014*smoothstep(.003-aa,.012+aa,dist);`,
+      'roughnessFactor=.27+.04*panel+seams*.10;');
+    const base=m.onBeforeCompile;m.onBeforeCompile=sh=>{base(sh);sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_maps>',
+      'normal=perturbNormalArb(-vViewPosition,normal,vec2(dFdx(panelHeight),dFdy(panelHeight)),faceDirection);');};
+    m.customProgramCacheKey=()=> 'donga-satin-panels-v68';return m;
   }
   function ilminTile(){
-    const m=new THREE.MeshStandardMaterial({name:'Ilmin narrow ceramic tile',color:0xb2a28b,roughness:.82,bumpMap:concrete.map});
-    withWorld(m,'',`vec3 a=abs(normalize(vWNor));vec2 st=a.x>a.z?vWPos.zy:vWPos.xy;
-      vec2 cell=st/vec2(.075,.245);cell.y+=mod(floor(cell.x),2.)*.5;
-      vec2 e=abs(fract(cell)-.5),aa=fwidth(cell);
-      float grout=max(smoothstep(.45-aa.x,.49,e.x),smoothstep(.47-aa.y,.5,e.y));
-      float grainResolved=1.-smoothstep(.3,1.,length(fwidth(st)*250.));
-      float grain=mix(.5,hsh(floor(st*250.)),grainResolved);float tile=hsh(floor(cell));
-      float rain=hsh(vec2(floor(st.x*7.),19.));
-      float streak=pow(rain,6.)*exp(-mod(18.9-st.y+100.,4.25)*2.4);
-      diffuseColor.rgb*=(.95+.10*tile)*(.985+.03*grain)*(1.-grout*.18)*(1.-streak*.06);
-      diffuseColor.rgb*=1.-.18*exp(-max(vWPos.y,0.)*.65);
-      float tileHeight=.0018*(1.-grout)+grain*.00015;`,
-      'roughnessFactor=.75+.13*tile+grout*.08;');
+    // Photo-calibrated narrow vertical ceramic units; dimensions remain visual estimates.
+    const m=new THREE.MeshStandardMaterial({name:'Ilmin fired ceramic relief',color:0xb0a087,roughness:.74,bumpMap:concrete.map});
+    m.userData.uniforms={uCeramicGrain:{value:concrete.map}};
+    withWorld(m,'uniform sampler2D uCeramicGrain;',`vec3 a=abs(normalize(vWNor));vec2 st=a.x>a.z?vWPos.zy:vWPos.xy;
+      vec2 size=vec2(.075,.245),cell=st/size;cell.y+=mod(floor(cell.x),2.)*.5;
+      vec2 f=fract(cell),edge=min(f,1.-f)*size,aa=max(fwidth(st),vec2(.00005));
+      float dist=min(edge.x,edge.y),fw=max(aa.x,aa.y);
+      float grout=1.-smoothstep(.0012-fw,.0024+fw,dist);
+      float bevel=smoothstep(.0012-fw,.0045+fw,dist);
+      float tile=hsh(floor(cell));
+      vec2 grainUV=st*2.8+vec2(tile*.17,tile*.11);
+      float grain=texture2D(uCeramicGrain,grainUV).g;
+      float resolved=1.-smoothstep(.005,.025,fw);
+      float fluting=sin(st.x*6.283185/.008)*.5+.5;
+      float fluteResolved=1.-smoothstep(.001,.004,fw);
+      diffuseColor.rgb*=mix(.965,1.035,tile)*mix(.985,1.015,grain);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.23,.205,.17),grout*.50);
+      float tileHeight=.0018*bevel+grain*.00018*resolved+fluting*.00010*fluteResolved;
+      float mineralRough=.63+.10*tile+grain*.06;`,
+      'roughnessFactor=mix(mineralRough,.91,grout);');
     const tileCompile=m.onBeforeCompile;
     m.onBeforeCompile=sh=>{tileCompile(sh);sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_maps>',
       'normal=perturbNormalArb(-vViewPosition,normal,vec2(dFdx(tileHeight),dFdy(tileHeight)),faceDirection);');};
-    m.customProgramCacheKey=()=> 'ilmin-ceramic-relief-v66';return m;
+    m.customProgramCacheKey=()=> 'ilmin-ceramic-relief-v68';return m;
+  }
+  function ilminLimestone(){
+    const m=new THREE.MeshStandardMaterial({name:'Ilmin fine limestone mouldings',color:0xbab0a0,roughness:.76,bumpMap:concrete.map});
+    m.userData.uniforms={uStoneGrain:{value:concrete.map}};
+    withWorld(m,'uniform sampler2D uStoneGrain;',`
+      vec3 a=abs(normalize(vWNor));vec2 st=a.y>max(a.x,a.z)?vWPos.xz:(a.x>a.z?vWPos.zy:vWPos.xy);
+      float grain=texture2D(uStoneGrain,st*2.2).g;
+      diffuseColor.rgb*=.97+grain*.06;
+      float stoneHeight=grain*.00045;`, 'roughnessFactor=.71+grain*.13;');
+    const base=m.onBeforeCompile;m.onBeforeCompile=sh=>{base(sh);sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_maps>',
+      'normal=perturbNormalArb(-vViewPosition,normal,vec2(dFdx(stoneHeight),dFdy(stoneHeight)),faceDirection);');};
+    m.customProgramCacheKey=()=> 'ilmin-limestone-v68';return m;
   }
   // Break uniform tiling at two physical scales; aggregate stays sub-centimetre in close views.
   const asphaltCompile=asphalt.onBeforeCompile;
@@ -1346,6 +1382,7 @@ try {
     const MAT = {
       aluminum: aluminumFinish(),
       dglass: architecturalGlass('DongAGlass',[-.5,.36,1,.52]),
+      dPodiumGlass: architecturalGlass('DongAPodiumGlass',[-.5,.2,1,.8]),
       dframe: fm('DongA brushed aluminium mullion','#899693',.32,.58),
       stone: stoneFinish("ModStone",0xffffff),
       base: stoneFinish("ModBase",0x77746e),
@@ -1371,6 +1408,7 @@ try {
     // 종류 → 부품(형상, 재질, 인스턴스 색: fac=건물색 / rnd=창마다 밝기 / null=없음)
     const TYPES = {
       donga: [["dGlass","dglass",null],["dSpan","aluminum",null],["dMull","dframe",null]],
+      dongaPodium: [["cGlass","dPodiumGlass",null],["cMull","dframe",null],["cSpan","aluminum",null]],
       punched: [["pStone", "stone", "fac"], ["pGlass", "glass", "rnd"], ["pFrame", "frame", null]],
       curtain: [["cGlass", "cwglass", "rnd"], ["cMull", "mull", null], ["cSpan", "span", null]],
       store: [["sBase", "base", null], ["sGlass", "shop", "rnd"], ["sFrame", "frame", null]],
@@ -1445,7 +1483,7 @@ try {
             const z = f0 + j * fh;
             if(z+fh*.8<blockedTop){facadeCoverage.hiddenPartyBays++;continue;}
             if (z + fh > (jb.lm==="donga"?91:top-0.3)) break;
-            add(jb.lm==="donga"?(z<18?"curtain":"donga"):glass?"curtain":smallDesign?"residential"+family:"punched", cx, cy, z, rot, w, 1, fh);
+            add(jb.lm==="donga"?(z<18?"dongaPodium":"donga"):glass?"curtain":smallDesign?"residential"+family:"punched", cx, cy, z, rot, w, 1, fh);
           }
         }
         const pk = jb.pk || 0;
@@ -1521,6 +1559,7 @@ try {
     for(const b of blds)if(b.userData.landmark==='ilmin')b.userData.realMat=ilminBase;
     const mats = {
       tile:ilminBase,
+      ilminStone:ilminLimestone(),
       aluminum:aluminumFinish(),
       historicGlass:architecturalGlass('Ilmin deep green windows',[-.5,-.5,1,1]),
       atrium:architecturalGlass('Ilmin steel glass atrium',[-.5,-.5,1,1]),
@@ -1534,7 +1573,7 @@ try {
       if (!jb.lm || CUSTOM_IDS.has(String(jb.o))) continue;
       const group = new THREE.Group(); group.name = 'Landmark_'+jb.lm;
       const boxes = {}, poly=jb.p, g0=jb.g0;
-      const add=(mat,x,y,z,sx,sy,sz,rot=0)=>{(boxes[mat] ||= []).push([x,y,z,sx,sy,sz,rot]);};
+      const add=(mat,x,y,z,sx,sy,sz,rot=0)=>{if(jb.lm==='ilmin'&&mat==='stone')mat='ilminStone';(boxes[mat] ||= []).push([x,y,z,sx,sy,sz,rot]);};
       let area=0; for(let i=0;i<poly.length;i++) area+=poly[i][0]*poly[(i+1)%poly.length][1]-poly[(i+1)%poly.length][0]*poly[i][1];
       for(let i=0;i<poly.length;i++) {
         const [x,y]=poly[i], [xx,yy]=poly[(i+1)%poly.length];
@@ -1638,9 +1677,10 @@ try {
       }
       const unit=new THREE.BoxGeometry(1,1,1), dummy=new THREE.Object3D();
       for(const [key,rows] of Object.entries(boxes)) {
-        const im=new THREE.InstancedMesh(unit,mats[key],rows.length);
+        const geo=key==='ilminStone'?new RoundedBoxGeometry(1,1,1,1,.008):unit;
+        const im=new THREE.InstancedMesh(geo,mats[key],rows.length);
         rows.forEach(([x,y,z,sx,sy,sz,rot],i)=>{dummy.position.copy(B2T(x,y,z));dummy.rotation.set(0,rot,0);dummy.scale.set(sx,sz,sy);dummy.updateMatrix();im.setMatrixAt(i,dummy.matrix);});
-        im.castShadow=["metal","stone","tile","aluminum","dark"].includes(key); im.receiveShadow=true; im.computeBoundingSphere(); group.add(im);
+        im.castShadow=["metal","stone","ilminStone","tile","aluminum","dark"].includes(key); im.receiveShadow=true; im.computeBoundingSphere(); group.add(im);
       }
       if(jb.lm==='donga') {
         const crownGlass=new THREE.MeshPhysicalMaterial({name:'DongA crown glazing',color:0x52666e,metalness:0,roughness:.12,ior:1.52,envMapIntensity:1.25});reflectionMaterials.push(crownGlass);crownGlass.userData.probeIndex=0;
@@ -4394,6 +4434,9 @@ const PALACE_DATA=[{"id": "181574566", "name": "", "x": -207.39261322304003, "y"
   resize();
   camera.position.copy(B2T(-65,-105,12)); controls.target.copy(B2T(-6,15,55)); controls.update(); dirty=true;
   const detailView=new URLSearchParams(location.search).get('view');
+  if(detailView==='tile68'){camera.position.copy(B2T(-32,35,2.1));controls.target.copy(B2T(-27.5,38,3.0));controls.update();}
+  if(detailView==='ilmin68'){camera.position.copy(B2T(-52,5,5));controls.target.copy(B2T(-22,35,10));controls.update();}
+  if(detailView==='donga68'){camera.position.copy(B2T(-43,-39,7));controls.target.copy(B2T(-6,0,28));controls.update();}
   if(detailView==='donga62'){camera.position.copy(B2T(-64,-91,76));controls.target.copy(B2T(5,-2,65));controls.update();}
   if(detailView==='civic61'){camera.position.copy(B2T(76,-402,44));controls.target.copy(B2T(48,-331,27));controls.update();}
   if(detailView==='library61'){camera.position.copy(B2T(10,-389,4));controls.target.copy(B2T(3.8,-370,3));controls.update();}
@@ -4871,7 +4914,7 @@ if(STYLE==='real'&&y>196.4&&y<272.3&&x>-85.67-(y-196.09)*.0834&&x<-72.85-(y-196.
       if(qualityAuditMode&&W.on&&now-sceneReadyAt>7000&&!renderer.domElement.dataset.qualityPixels){const gl=renderer.getContext(),w=gl.drawingBufferWidth,h=gl.drawingBufferHeight,data=new Uint8Array(w*h*4),sample=[];gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,data);for(let y=0;y<144;y++)for(let x=0;x<256;x++){const i=(Math.floor((y+.5)*h/144)*w+Math.floor((x+.5)*w/256))*4;sample.push(data[i],data[i+1],data[i+2]);}renderer.domElement.dataset.qualityPixels=btoa(String.fromCharCode(...sample));}
       lastRenderMs=performance.now()-renderStart;perfSamples.push(lastRenderMs);if(perfSamples.length>60)perfSamples.shift();if(performance.now()>sceneReadyAt+5000){framePerf.push(lastRenderMs);if(framePerf.length>120)framePerf.shift();}
       if(new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){const loads=[];scene.traverse(o=>{if(o.isMesh&&o.visible&&o.geometry){const g=o.geometry,t=(g.index?g.index.count:g.attributes.position.count)/3*(o.isInstancedMesh?o.count:1);if(t>100000)loads.push({name:o.name||o.material?.name,triangles:t});}});renderer.domElement.dataset.meshLoads=JSON.stringify(loads.sort((a,b)=>b.triangles-a.triangles).slice(0,8));}
-      if (new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){lastInspect=now;renderer.domElement.dataset.renderStats = JSON.stringify({frameP95Ms:frameIntervals.length?+([...frameIntervals].sort((a,b)=>a-b)[Math.floor((frameIntervals.length-1)*.95)]).toFixed(1):null,fps:frameIntervals.length?+(1000/(frameIntervals.reduce((a,b)=>a+b,0)/frameIntervals.length)).toFixed(1):null,renderMs:+lastRenderMs.toFixed(1),averageRenderMs:+(perfSamples.reduce((a,b)=>a+b,0)/perfSamples.length).toFixed(1),steadyCpuMedianMs:framePerf.length?+([...framePerf].sort((a,b)=>a-b)[Math.floor(framePerf.length/2)]).toFixed(1):null,steadySamples:framePerf.length,pixelRatio:renderer.getPixelRatio(),camera:[camera.position.x,camera.position.y,camera.position.z],optimizedInstances,staticMergeAudit,spatialBatchAudit,collisionAudit,gpuTimes,gpuName,useReverseDepth,occlusionAudit,clipControl:!!gpuContext.getExtension("EXT_clip_control"),collisionCandidates:lastCollisionCandidates,collisionTotal:realCollisionTargets.length,cloudMode:'continuous-hdr-no-colour-key-v41',calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,style:STYLE,fixedDisplays:displaySpecs,mockupKeys:Object.keys(screenMeshes),civicOpenEdges:cityLandmarks.userData.closedEnvelopeOpenEdges,sharedBuildingMeshes:sharedBuildingMeshes.length,buriedGlass:glazingAudit.hits.length,facadeBuildings:facadeCoverage.buildings.size,designedSmallBuildings:facadeCoverage.designedSmall.size,detailedEntrances:facadeCoverage.entrances,removedPartyWallBays:facadeCoverage.hiddenPartyBays,stationEntrancesVisible:entranceGroup.visible,lightingPreset:"quality-preserving-v67",stationEntranceCount:stationEntrances.length,northLandmarks:Object.keys(northLandmarkProfiles),cityHallExitRefs:stationEntrances.filter(e=>e.name==='시청').map(e=>e.ref).sort((a,b)=>+a-+b),springHeight:20,cheongWaterDrop:4,cheongStairRisers:25,crosswalkCount:TRAFFIC_LAYOUT.length,mappedCrossingWays:new Set(CROSSING_WAYS.map(e=>e.id)).size,signalCrossings:TRAFFIC_LAYOUT.filter(e=>e.signals).length,plazaBoardBands,plazaSeats:plazaTrees.length,lumiDevelopedWidth:pathLength,lumiClearance,lumiOccluded,legacyVisible:root.children.filter(o=>o.visible&&CUSTOM_IDS.has(String(o.userData.osm_id||o.name.match(/^B_(\d+)(?:_|$)/)?.[1]))).length});}
+      if (new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){lastInspect=now;renderer.domElement.dataset.renderStats = JSON.stringify({frameP95Ms:frameIntervals.length?+([...frameIntervals].sort((a,b)=>a-b)[Math.floor((frameIntervals.length-1)*.95)]).toFixed(1):null,fps:frameIntervals.length?+(1000/(frameIntervals.reduce((a,b)=>a+b,0)/frameIntervals.length)).toFixed(1):null,renderMs:+lastRenderMs.toFixed(1),averageRenderMs:+(perfSamples.reduce((a,b)=>a+b,0)/perfSamples.length).toFixed(1),steadyCpuMedianMs:framePerf.length?+([...framePerf].sort((a,b)=>a-b)[Math.floor(framePerf.length/2)]).toFixed(1):null,steadySamples:framePerf.length,pixelRatio:renderer.getPixelRatio(),camera:[camera.position.x,camera.position.y,camera.position.z],optimizedInstances,staticMergeAudit,spatialBatchAudit,collisionAudit,gpuTimes,gpuName,useReverseDepth,occlusionAudit,clipControl:!!gpuContext.getExtension("EXT_clip_control"),collisionCandidates:lastCollisionCandidates,collisionTotal:realCollisionTargets.length,cloudMode:'continuous-hdr-no-colour-key-v41',calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,style:STYLE,fixedDisplays:displaySpecs,mockupKeys:Object.keys(screenMeshes),civicOpenEdges:cityLandmarks.userData.closedEnvelopeOpenEdges,sharedBuildingMeshes:sharedBuildingMeshes.length,buriedGlass:glazingAudit.hits.length,facadeBuildings:facadeCoverage.buildings.size,designedSmallBuildings:facadeCoverage.designedSmall.size,detailedEntrances:facadeCoverage.entrances,removedPartyWallBays:facadeCoverage.hiddenPartyBays,stationEntrancesVisible:entranceGroup.visible,lightingPreset:"hero-materials-v68",stationEntranceCount:stationEntrances.length,northLandmarks:Object.keys(northLandmarkProfiles),cityHallExitRefs:stationEntrances.filter(e=>e.name==='시청').map(e=>e.ref).sort((a,b)=>+a-+b),springHeight:20,cheongWaterDrop:4,cheongStairRisers:25,crosswalkCount:TRAFFIC_LAYOUT.length,mappedCrossingWays:new Set(CROSSING_WAYS.map(e=>e.id)).size,signalCrossings:TRAFFIC_LAYOUT.filter(e=>e.signals).length,plazaBoardBands,plazaSeats:plazaTrees.length,lumiDevelopedWidth:pathLength,lumiClearance,lumiOccluded,legacyVisible:root.children.filter(o=>o.visible&&CUSTOM_IDS.has(String(o.userData.osm_id||o.name.match(/^B_(\d+)(?:_|$)/)?.[1]))).length});}
       const w = stage.clientWidth, h = stage.clientHeight;
       for(const pin of transitPins){v3.copy(pin.anchor).project(camera);const visible=v3.z>-1&&v3.z<1&&Math.abs(v3.x)<.98&&Math.abs(v3.y)<.98&&(pin.main||camera.position.distanceTo(pin.anchor)<200);pin.el.hidden=!visible;if(visible)pin.el.style.transform=`translate(${(v3.x*.5+.5)*w}px,${(-v3.y*.5+.5)*h}px) translate(-50%,-100%)`;}
       // Compact labels: one per place, bounded placement, preserve the visible media surfaces.
