@@ -1031,7 +1031,7 @@ try {
      float edge=min(min(p.x,1.-p.x),min(p.y,1.-p.y));
      roomColour*=mix(.58,1.,smoothstep(.0,.075,edge));
      roomColour=mix(vec3(.047,.060,.065),roomColour,.72);
-     diffuseColor.rgb=roomColour;${name==='DongAGlass'?'diffuseColor.rgb=mix(roomColour,vec3(.075,.11,.105),.32);':name.includes('Gwanghwamun')?'diffuseColor.rgb=mix(roomColour,vec3(.03,.065,.095),.42);':name.includes('SFC')?'diffuseColor.rgb=mix(roomColour,vec3(.055,.067,.072),.24);':name.includes('Kyobo')?'diffuseColor.rgb=mix(roomColour,vec3(.14,.23,.20),.70);':''}`,
+     diffuseColor.rgb=roomColour;${name==='DongAGlass'?'diffuseColor.rgb=mix(roomColour,vec3(.075,.11,.105),.32);':name.includes('Gwanghwamun')?'diffuseColor.rgb=mix(roomColour,vec3(.03,.065,.095),.42);':name.includes('SFC')?'diffuseColor.rgb=mix(roomColour,vec3(.055,.067,.072),.24);':name.includes('Kyobo')?'diffuseColor.rgb=mix(roomColour,vec3(.11,.17,.15),.46);':''}`,
      `vec2 paneUV=clamp((vPanePos.xy-uPane.xy)/uPane.zw,0.,1.);
        float perimeter=min(min(paneUV.x,1.-paneUV.x),min(paneUV.y,1.-paneUV.y));
        float deposit=(1.-smoothstep(.008,.065,perimeter))*.045;
@@ -1070,7 +1070,7 @@ try {
       vec2 finishUV=uv*${scale};
       ${name.startsWith('SFC')||name.startsWith('Subway')?'finishUV=vec2(.023,.022)+fract(finishUV)*vec2(.285,.45);':''}
       vec3 detail=texture2D(uFinish,finishUV).rgb;
-      vec2 jointUV=uv/vec2(${name.startsWith('Kyobo')?'.30,.075':'1.2,.65'});vec2 edge=abs(fract(jointUV)-.5);
+      vec2 jointUV=uv/vec2(${name.startsWith('Kyobo')?'.60,.30':'1.2,.65'});vec2 edge=abs(fract(jointUV)-.5);
       vec2 aa=fwidth(jointUV);float seam=max(smoothstep(.492-aa.x,.5,edge.x),smoothstep(.488-aa.y,.5,edge.y));
       diffuseColor.rgb*=${(name.startsWith('SFC')||name.startsWith('Subway'))?'clamp(.90+dot(detail,vec3(.333))*.35,.92,1.06)':'mix(.94,1.06,dot(detail,vec3(.333)))'}*(1.-seam*.065);
       float base=exp(-max(vWPos.y,0.)*.8);diffuseColor.rgb*=1.-base*.07;
@@ -1203,11 +1203,11 @@ try {
     let k = 0;
     for (const t of clayTrees) for (let i = 0; i < t.count; i++, k++) {
       t.getMatrixAt(i, m4); m4.decompose(pos, q, sc);
-      const H = 8.5 + ((k * 0.7548776662) % 1) * 2.5;  // 실사 렌더와 같은 가로수 높이 8.5~11m
+      const H = 8.0 + ((k * 0.7548776662) % 1) * 3.2;  // 실사 렌더와 같은 가로수 높이 8.5~11m
       // Stable per-tree crown orientation and age variation, shared by near mesh and far impostor.
       q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),(k*.61803398875%1)*Math.PI*2));
-      const crown=.90+.16*((k*.41421356)%1);
-      m4.compose(pos, q, sc.set(H*crown, H * (0.92 + 0.16 * ((k * 0.381966) % 1)), H*(1.88-crown)*.98));
+      const crown=.84+.24*((k*.41421356)%1);
+      m4.compose(pos, q, sc.set(H*crown, H * (0.92 + 0.16 * ((k * 0.381966) % 1)), H*(1.85-crown)*(.93+.10*((k*.73205)%1))));
       inst.setColorAt(k,new THREE.Color().setRGB(.94+.06*((k*.271828)%1),.97+.03*((k*.141421)%1),.91+.08*((k*.173205)%1)));
       inst.setMatrixAt(k, m4);
     }
@@ -1933,8 +1933,11 @@ try {
         cb(glass,x,y,base+(j+.43)*fh,step-stoneWidth,.10,fh*.67,rotation);
         cb(mat,x,y,base+(j+.89)*fh,step,.6,fh*.25,rotation);
         cb('metal',x,y,base+(j+.44)*fh,.055,.18,fh*.65,rotation);
+        cb(mat,x,y,base+(j+.085)*fh,step-stoneWidth,.76,.09,rotation);
+        cb('metal',x,y,base+(j+.43)*fh+(fh*.67)*.19,step-stoneWidth,.18,.045,rotation);
       }
     }
+    cb(mat,cx+tx*length/2,cy+ty*length/2,base+rows*fh/2,stoneWidth,.65,rows*fh,rotation);
   }
   for(const y of [-139.25,-110.75])framedElevation('sfcStone','sfcGlass',39,y,81,0,28,3.15,sfz+7,3.82,.66);
   for(const x of [-1.65,79.65]){
@@ -1948,7 +1951,12 @@ try {
   for(const x of [-1,13,65,79])cb('sfcStone',x,-125,sfz+58,1.2,29.5,116);
   cb('sfcStone',39,-125,sfz+115.2,82.5,30,2.2);
   cb('sfcStone',39,-125,sfz+119.2,68,27,6.4);
-  cb('dark',39,-125,sfz+122.7,40,23,4.3);
+  cb('sfcStone',39,-125,sfz+122.7,40,23,4.3);
+  // The official exterior shows a stone-clad stepped crown, not a black roof box.
+  for(const y of [-136.6,-113.4]){
+    cb('sfcStone',39,y,sfz+124.86,40.4,.30,.18);
+    for(let k=0;k<16;k++)cb('sfcStone',20.25+k*2.5,y,sfz+122.7,.055,.16,4.1);
+  }
   for(const x of [8,70])cb('sfcStone',x,-125,sfz+121,7.6,29,6);
   for(const y of [-139.5,-110.5])for(let k=0;k<24;k++){const x=.5+k*3.35;cb('sfcGlass',x,y,sfz+3.2,3.05,.12,5.8);cb('sfcStone',x-1.65,y,sfz+3.5,.42,1,7);}
   cb('metal',-4,-125,sfz+6.3,5.5,16,.3);
@@ -2186,7 +2194,9 @@ try {
         const z=kz+2.5+j*3.75;
         if(portal&&j<4){cb('kyoboGlass',x-nx*.5,y-ny*.5,z,step-.075,.1,3.66,rot);cb('kyoboEntranceFrame',x-nx*.45,y-ny*.45,z,.045,.15,3.75,rot);continue;}
         cb('kyoboGlass',x,y,z,step-.045,.08,1.94,rot);
-        cb('kyoboTile',x,y,z+1.85,step,.22,1.75,rot);
+        cb('kyoboTile',x+nx*.055,y+ny*.055,z+1.85,step,.28,1.75,rot);
+        // Projecting lower return gives the horizontal terracotta band actual depth.
+        cb('kyoboTile',x+nx*.10,y+ny*.10,z+.985,step,.36,.075,rot);
         cb('bronze',x,y,z,.035,.14,3.75,rot);
         for(const dz of [-.38,.38])cb('metal',x,y,z+dz,step,.14,.025,rot);
       }
@@ -2683,7 +2693,7 @@ try {
             if(pr.kind==='officia'||pr.kind==='ksquare'||pr.kind==='namgang'){hh=fh-.09;ww=w-.075;}
             if(pr.kind==='arched'){ww=w-.08;hh=fh*.65;}
 
-            if(pr.kind==='post'){ww=postFront?w*.76:w-.06;hh=postFront?fh*.91:fh*.52;}
+            if(pr.kind==='post'){ww=w-.075;hh=fh*.52;}
             if(pr.kind==='hyundai'){ww=w-.23;hh=fh*.82;}
             if(pr.kind==='leema'){ww=w*.57;hh=fh*.51;}
             if(pr.kind==='annex'){ww=w*.69;hh=fh*.64;}if(pr.kind==='bar'){ww=w-.1;hh=fh*.60;}if(pr.kind==='doryeom'){ww=w*.54;hh=fh*.82;}
@@ -2805,7 +2815,16 @@ try {
         }else if(pr.kind==='post'&&entryH){
           for(let k=0;k<N;k++){box(gk,(k+.5)*w,3.1,w-.35,5.5,.08,-.15);box(sk,k*w,3.35,.42,6.7,.54,.15);}
         }
-        if(pr.kind==='post'&&postFront)for(let k=0;k<=7;k++)box(sk,k*L/7,(H+entryH)/2,.58,H-entryH,.65,.36);
+        if(pr.kind==='post'){
+          // Museum official street photograph: horizontal glazing, pale panel grid,
+          // tall dark ventilation panels on the roof fascia. No corporate lettering.
+          for(let j=0;j<floors-(entryH?1:0);j++)box(sk,L/2,entryH+(j+.81)*fh,L,.13,.26,.26);
+          if(top&&L>4)for(let k=0;k<N;k++){
+            box(dk,(k+.5)*w,H-fh*.46,w*.72,fh*.65,.10,.23);
+            for(let v=0;v<9;v++)box(mk,(k+.5)*w,H-fh*.75+v*fh*.073,w*.70,.035,.14,.30);
+          }
+          if(postFront)for(let k=0;k<=7;k++)box(sk,k*L/7,(H+entryH)/2,.42,H-entryH,.42,.29);
+        }
         if(top){box(sk,L/2,H-.18,L+.12,.36,.42,.18);box(mk,L/2,H+.23,L,.11,.15,.20);}
       }
       if(top){
@@ -4566,7 +4585,7 @@ if(STYLE==='real'&&y>196.4&&y<272.3&&x>-85.67-(y-196.09)*.0834&&x<-72.85-(y-196.
       contactAO.enabled=STYLE==="real"&&!coarse&&!navigationBusy&&camera.position.y<80;
       composer.render();lastRenderMs=performance.now()-renderStart;perfSamples.push(lastRenderMs);if(perfSamples.length>60)perfSamples.shift();if(performance.now()>sceneReadyAt+5000){framePerf.push(lastRenderMs);if(framePerf.length>120)framePerf.shift();}
       if(new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){const loads=[];scene.traverse(o=>{if(o.isMesh&&o.visible&&o.geometry){const g=o.geometry,t=(g.index?g.index.count:g.attributes.position.count)/3*(o.isInstancedMesh?o.count:1);if(t>100000)loads.push({name:o.name||o.material?.name,triangles:t});}});renderer.domElement.dataset.meshLoads=JSON.stringify(loads.sort((a,b)=>b.triangles-a.triangles).slice(0,8));}
-      if (new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){lastInspect=now;renderer.domElement.dataset.renderStats = JSON.stringify({renderMs:+lastRenderMs.toFixed(1),averageRenderMs:+(perfSamples.reduce((a,b)=>a+b,0)/perfSamples.length).toFixed(1),steadyCpuMedianMs:framePerf.length?+([...framePerf].sort((a,b)=>a-b)[Math.floor(framePerf.length/2)]).toFixed(1):null,steadySamples:framePerf.length,pixelRatio:renderer.getPixelRatio(),camera:[camera.position.x,camera.position.y,camera.position.z],optimizedInstances,cloudMode:'continuous-hdr-no-colour-key-v41',calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,style:STYLE,fixedDisplays:displaySpecs,mockupKeys:Object.keys(screenMeshes),civicOpenEdges:cityLandmarks.userData.closedEnvelopeOpenEdges,sharedBuildingMeshes:sharedBuildingMeshes.length,buriedGlass:glazingAudit.hits.length,facadeBuildings:facadeCoverage.buildings.size,designedSmallBuildings:facadeCoverage.designedSmall.size,detailedEntrances:facadeCoverage.entrances,removedPartyWallBays:facadeCoverage.hiddenPartyBays,stationEntrancesVisible:entranceGroup.visible,lightingPreset:"photo-checked-ilmin-crowns-v59",stationEntranceCount:stationEntrances.length,northLandmarks:Object.keys(northLandmarkProfiles),cityHallExitRefs:stationEntrances.filter(e=>e.name==='시청').map(e=>e.ref).sort((a,b)=>+a-+b),springHeight:20,cheongWaterDrop:4,cheongStairRisers:25,crosswalkCount:TRAFFIC_LAYOUT.length,mappedCrossingWays:new Set(CROSSING_WAYS.map(e=>e.id)).size,signalCrossings:TRAFFIC_LAYOUT.filter(e=>e.signals).length,plazaBoardBands,plazaSeats:plazaTrees.length,lumiDevelopedWidth:pathLength,lumiClearance,lumiOccluded,legacyVisible:root.children.filter(o=>o.visible&&CUSTOM_IDS.has(String(o.userData.osm_id||o.name.match(/^B_(\d+)(?:_|$)/)?.[1]))).length});}
+      if (new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){lastInspect=now;renderer.domElement.dataset.renderStats = JSON.stringify({renderMs:+lastRenderMs.toFixed(1),averageRenderMs:+(perfSamples.reduce((a,b)=>a+b,0)/perfSamples.length).toFixed(1),steadyCpuMedianMs:framePerf.length?+([...framePerf].sort((a,b)=>a-b)[Math.floor(framePerf.length/2)]).toFixed(1):null,steadySamples:framePerf.length,pixelRatio:renderer.getPixelRatio(),camera:[camera.position.x,camera.position.y,camera.position.z],optimizedInstances,cloudMode:'continuous-hdr-no-colour-key-v41',calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,style:STYLE,fixedDisplays:displaySpecs,mockupKeys:Object.keys(screenMeshes),civicOpenEdges:cityLandmarks.userData.closedEnvelopeOpenEdges,sharedBuildingMeshes:sharedBuildingMeshes.length,buriedGlass:glazingAudit.hits.length,facadeBuildings:facadeCoverage.buildings.size,designedSmallBuildings:facadeCoverage.designedSmall.size,detailedEntrances:facadeCoverage.entrances,removedPartyWallBays:facadeCoverage.hiddenPartyBays,stationEntrancesVisible:entranceGroup.visible,lightingPreset:"photo-landmarks-sfc-kyobo-post-v60",stationEntranceCount:stationEntrances.length,northLandmarks:Object.keys(northLandmarkProfiles),cityHallExitRefs:stationEntrances.filter(e=>e.name==='시청').map(e=>e.ref).sort((a,b)=>+a-+b),springHeight:20,cheongWaterDrop:4,cheongStairRisers:25,crosswalkCount:TRAFFIC_LAYOUT.length,mappedCrossingWays:new Set(CROSSING_WAYS.map(e=>e.id)).size,signalCrossings:TRAFFIC_LAYOUT.filter(e=>e.signals).length,plazaBoardBands,plazaSeats:plazaTrees.length,lumiDevelopedWidth:pathLength,lumiClearance,lumiOccluded,legacyVisible:root.children.filter(o=>o.visible&&CUSTOM_IDS.has(String(o.userData.osm_id||o.name.match(/^B_(\d+)(?:_|$)/)?.[1]))).length});}
       const w = stage.clientWidth, h = stage.clientHeight;
       for(const pin of transitPins){v3.copy(pin.anchor).project(camera);const visible=v3.z>-1&&v3.z<1&&Math.abs(v3.x)<.98&&Math.abs(v3.y)<.98&&(pin.main||camera.position.distanceTo(pin.anchor)<200);pin.el.hidden=!visible;if(visible)pin.el.style.transform=`translate(${(v3.x*.5+.5)*w}px,${(-v3.y*.5+.5)*h}px) translate(-50%,-100%)`;}
       // Compact labels: one per place, bounded placement, preserve the visible media surfaces.
