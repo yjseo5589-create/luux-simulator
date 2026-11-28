@@ -183,6 +183,17 @@ button{transition:background-color .16s,color .16s,transform .16s}button:active{
 .ibtn{width:24px;height:24px;border-radius:9px;flex:0 0 24px;display:grid;place-items:center;padding:0;border:1px solid rgba(255,255,255,.82);background:rgba(255,255,255,.38);box-shadow:inset 0 1px 0 rgba(255,255,255,.65);backdrop-filter:blur(16px) saturate(145%);-webkit-backdrop-filter:blur(16px) saturate(145%);color:var(--body)}
 .ibtn svg{width:15px;height:15px;stroke-width:2}.ibtn:hover{background:rgba(255,255,255,.68)}.acts{width:56px;gap:8px}.ibtn[hidden]{display:none}
 .time-divider{width:1px;background:var(--line);margin:7px 4px}.stylesw{white-space:nowrap}@media(max-width:600px){.stylesw button{min-width:42px;padding:6px 9px}}
+
+/* mode-transition-v72: paint feedback before shader/material work. */
+#modeLoading[hidden]{display:none!important}
+#modeLoading{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:rgba(15,25,27,.15);cursor:progress}
+.mode-loading-card{box-sizing:border-box;width:min(280px,calc(100vw - 48px));padding:30px 24px;text-align:center;color:#263b36;background:rgba(248,252,250,.86);border:1px solid rgba(255,255,255,.9);border-radius:28px;box-shadow:0 18px 60px rgba(12,34,29,.16),inset 0 1px 0 #fff;backdrop-filter:blur(24px) saturate(145%);-webkit-backdrop-filter:blur(24px) saturate(145%)}
+.mode-loading-ring{width:28px;height:28px;margin:0 auto 17px;border:3px solid rgba(20,133,112,.16);border-top-color:#168873;border-radius:50%;animation:mode-spin .85s linear infinite;will-change:transform}
+#modeLoadingTitle{font-size:16px;font-weight:650;letter-spacing:-.4px}
+.mode-loading-card p{margin:8px 0 0;font-size:13px;color:#687b75}
+@keyframes mode-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.mode-loading-ring{animation:none}}
+
 </style>
 
 <div id="stage" aria-label="광화문~서울광장 3D 모형"></div>
@@ -226,6 +237,7 @@ button{transition:background-color .16s,color .16s,transform .16s}button:active{
 <div class="joy" id="joy" hidden aria-hidden="true"><i></i></div>
 <div class="credit">지도 © OpenStreetMap 기여자 · 환경 Poly Haven (CC0) · 궁궐 자료 국가유산청</div>
 
+<div id="modeLoading" hidden role="status" aria-live="polite" aria-atomic="true"><div class="mode-loading-card"><div class="mode-loading-ring" aria-hidden="true"></div><div id="modeLoadingTitle">화면을 전환하고 있어요</div><p>잠시만 기다려 주세요</p></div></div>
 <div id="loading"><div><div class="dots"><i></i><i></i><i></i></div><div id="loadText">시뮬레이션 환경에 접속을 시작합니다</div></div></div>
 
 <script type="importmap">
@@ -4359,6 +4371,30 @@ const PALACE_DATA=[{"id": "181574566", "name": "", "x": -207.39261322304003, "y"
   function contextualClay(m){if(!m.userData?.entranceCutsInstalled&&!m.userData?.integratedCut)return clayMaterial(m);if(cutClayMaterials.has(m))return cutClayMaterials.get(m);const cm=clayMaterial(m).clone();cm.userData={};if(m.userData.entranceCutsInstalled)installEntranceCuts(cm);if(m.userData.integratedCut){const cut=m.userData.integratedCut.replaceAll('vEntranceCut','vIntegratedWorld');cm.onBeforeCompile=sh=>{sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vIntegratedWorld;').replace('#include <begin_vertex>','#include <begin_vertex>\nvIntegratedWorld=(modelMatrix*vec4(transformed,1.)).xyz;');sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vIntegratedWorld;').replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\n'+cut);};cm.customProgramCacheKey=()=> 'integrated-exit11-clay-v23';}cutClayMaterials.set(m,cm);return cm;}
   function syncBuildingStyle(real){for(const o of sharedBuildingMeshes){const m=o.userData.photoMaterial;if(o.isInstancedMesh)o.instanceColor=real?o.userData.photoInstanceColor:null;o.material=real?m:(Array.isArray(m)?m.map(contextualClay):contextualClay(m));}}
 
+  let modeTransitionBusy=false,modeFrameReady=null;
+  const nextPaint=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  async function transitionMode(label,change){
+    if(modeTransitionBusy)return;
+    modeTransitionBusy=true;
+    const overlay=document.getElementById('modeLoading'),buttons=[...document.querySelectorAll('#stylesw button')];
+    const focus=document.activeElement,stageWasInert=stage.inert;
+    document.getElementById('modeLoadingTitle').textContent=label;
+    overlay.hidden=false;stage.inert=true;document.getElementById('stylesw').setAttribute('aria-busy','true');
+    buttons.forEach(b=>b.disabled=true);
+    const started=performance.now();
+    try{
+      await nextPaint();await new Promise(r=>setTimeout(r,80));
+      const rendered=new Promise((resolve,reject)=>{modeFrameReady={resolve,reject};});
+      change();dirty=true;
+      await rendered;await nextPaint();
+      await new Promise(r=>setTimeout(r,Math.max(0,450-(performance.now()-started))));
+    }catch(error){console.error('Mode transition failed',error);}
+    finally{
+      modeFrameReady=null;overlay.hidden=true;stage.inert=stageWasInert;
+      buttons.forEach(b=>b.disabled=false);document.getElementById('stylesw').removeAttribute('aria-busy');modeTransitionBusy=false;
+      if(focus?.isConnected)focus.focus({preventScroll:true});
+    }
+  }
   const STYLE_KEY = "lux-sim-style";
   function setStyle(s) {
     STYLE = s === "real" ? "real" : "clay";
@@ -4393,7 +4429,7 @@ const PALACE_DATA=[{"id": "181574566", "name": "", "x": -207.39261322304003, "y"
     if (typeof applyTheme === "function") applyTheme();
     dirty = true;
   }
-  document.querySelectorAll("#stylesw button[data-s]").forEach((b) => b.addEventListener("click", () => setStyle(b.dataset.s)));
+  document.querySelectorAll("#stylesw button[data-s]").forEach((b) => b.addEventListener("click", () => {if(b.dataset.s!==STYLE)transitionMode(b.dataset.s==="real"?"실사 화면으로 전환 중":"클레이 화면으로 전환 중",()=>setStyle(b.dataset.s));}));
 
   function applyTimeLighting(){
     const night=timeOfDay==='night',real=STYLE==='real';
@@ -4421,8 +4457,11 @@ const PALACE_DATA=[{"id": "181574566", "name": "", "x": -207.39261322304003, "y"
     updateEveningLights();renderer.shadowMap.needsUpdate=true;
   }
   document.querySelectorAll('[data-time]').forEach(b=>b.addEventListener('click',()=>{
-    timeOfDay=b.dataset.time;try{localStorage.setItem('luux-time-of-day',timeOfDay);}catch(e){}
-    setStyle(STYLE);
+    if(b.dataset.time===timeOfDay)return;
+    transitionMode(b.dataset.time==='night'?'밤 풍경으로 전환 중':'낮 풍경으로 전환 중',()=>{
+      timeOfDay=b.dataset.time;try{localStorage.setItem('luux-time-of-day',timeOfDay);}catch(e){}
+      setStyle(STYLE);
+    });
   }));
   // ---------- 테마 ----------
   const applyTheme = () => {
@@ -5047,7 +5086,7 @@ if(STYLE==='real'&&y>196.4&&y<272.3&&x>-85.67-(y-196.09)*.0834&&x<-72.85-(y-196.
       if(STYLE==='real'&&timeOfDay==='day'&&reflectionNext>=reflectionPoints.length&&localEnvs.length&&(ledProbeDirty||(videosPlaying>0&&now-ledLastProbe>4000))){refreshLEDReflections();ledProbeDirty=false;ledLastProbe=now;}
       const renderStart=performance.now();renderer.info.reset();
       contactAO.enabled=STYLE==="real"&&!coarse&&camera.position.y<80;
-      updateOcclusion();try{composer.render();}finally{restoreOcclusion();}
+      updateOcclusion();try{composer.render();if(modeFrameReady){modeFrameReady.resolve();modeFrameReady=null;}}catch(error){if(modeFrameReady){modeFrameReady.reject(error);modeFrameReady=null;}throw error;}finally{restoreOcclusion();}
       if(qualityAuditMode&&W.on&&now-sceneReadyAt>7000&&!renderer.domElement.dataset.qualityPixels){const gl=renderer.getContext(),w=gl.drawingBufferWidth,h=gl.drawingBufferHeight,data=new Uint8Array(w*h*4),sample=[];gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,data);for(let y=0;y<144;y++)for(let x=0;x<256;x++){const i=(Math.floor((y+.5)*h/144)*w+Math.floor((x+.5)*w/256))*4;sample.push(data[i],data[i+1],data[i+2]);}renderer.domElement.dataset.qualityPixels=btoa(String.fromCharCode(...sample));}
       lastRenderMs=performance.now()-renderStart;perfSamples.push(lastRenderMs);if(perfSamples.length>60)perfSamples.shift();if(performance.now()>sceneReadyAt+5000){framePerf.push(lastRenderMs);if(framePerf.length>120)framePerf.shift();}
       if(new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){const loads=[];scene.traverse(o=>{if(o.isMesh&&o.visible&&o.geometry){const g=o.geometry,t=(g.index?g.index.count:g.attributes.position.count)/3*(o.isInstancedMesh?o.count:1);if(t>100000)loads.push({name:o.name||o.material?.name,triangles:t});}});renderer.domElement.dataset.meshLoads=JSON.stringify(loads.sort((a,b)=>b.triangles-a.triangles).slice(0,8));}
