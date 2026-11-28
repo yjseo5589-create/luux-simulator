@@ -1630,13 +1630,13 @@ try {
     granite:stoneFinish('Library granite',0xaaa99d),
     metal:new THREE.MeshStandardMaterial({color:0xb8c0bf,metalness:.65,roughness:.30}),
     dark:new THREE.MeshStandardMaterial({color:0x45494a,roughness:.54,metalness:.20}),
-    civicFrame:new THREE.MeshStandardMaterial({color:0x53766a,metalness:.25,roughness:.44}),
+    civicFrame:new THREE.MeshStandardMaterial({color:0x6d817b,metalness:.45,roughness:.34}),
     bronze:new THREE.MeshStandardMaterial({color:0x706d61,metalness:.6,roughness:.34}),
     roof:new THREE.MeshStandardMaterial({color:0x627b70,roughness:.65,metalness:.35}),
     hotel:architecturalGlass('Koreana windows',[-.5,-.5,1,1]),
     press:architecturalGlass('Press Center windows',[-.5,-.5,1,1]),
     library:architecturalGlass('Library windows',[-.5,-.5,1,1]),
-    civic:new THREE.MeshPhysicalMaterial({name:'City Hall curved glass',color:0x25463c,metalness:0,roughness:.13,ior:1.52,clearcoat:.25,clearcoatRoughness:.12,envMapIntensity:.9,transparent:false,opacity:1,depthWrite:true})
+    civic:new THREE.MeshPhysicalMaterial({name:'City Hall curved glass',color:0x789b94,metalness:0,roughness:.10,ior:1.52,clearcoat:.18,clearcoatRoughness:.10,envMapIntensity:1.35,transparent:false,opacity:1,depthWrite:true})
   };
   civicMats.hotel.metalness=0;civicMats.hotel.ior=1.65;
   civicMats.hotel.envMapIntensity=1.5;
@@ -1646,6 +1646,12 @@ try {
   reflectionMaterials.push(civicMats.civic);
   const civicBins={};
   const cb=(mat,x,y,z,w,d,h,rot=0)=>{(civicBins[mat]||=[]).push([x,y,z,w,d,h,rot]);};
+  // Official Koreana 2026 facade photo: satin metal end panels, not coarse stone.
+  civicMats.hotelPanel=withWorld(new THREE.MeshStandardMaterial({name:'Koreana satin cladding',color:0xb0ada8,metalness:.42,roughness:.36}),'',`
+    vec2 uv=vec2(vWPos.x,vWPos.y);vec2 q=uv/vec2(1.35,3.5);
+    vec2 f=fract(q);vec2 aa=fwidth(q);vec2 seam=1.-smoothstep(vec2(.002),vec2(.002)+aa*1.5,min(f,1.-f));
+    diffuseColor.rgb*=(.98+.035*hsh(floor(q)))*(1.-max(seam.x,seam.y)*.27);
+  `);
   // Hotel: full-depth slab, pale narrow end walls and bronze-framed east/west curtain wall.
   const hk=gz(-105,-145);
   cb('dark',-105,-145.7,hk+3.1,19.4,60.0,6.2);
@@ -1660,10 +1666,14 @@ try {
     for(let k=0;k<20;k++){const y=-175+(k+.5)*3;cb('hotel',x,y,hk+3.05,2.86,.1,5.5,Math.PI/2);cb('metal',x,y-1.5,hk+3.1,.1,.22,6.2,Math.PI/2);}
   }
   for(const y of [-176.1,-115.1]){
-    cb('stone',-105,y,hk+44,20.2,.35,75.4);
+    cb('hotelPanel',-105,y,hk+44,20.2,.35,75.4);
     cb('dark',-105,y+(y>-145?.22:-.22),hk+44,2.25,.12,71.5);
     for(let j=0;j<21;j++)cb('hotel',-105,y+(y>-145?.30:-.30),hk+8+j*3.45,2.05,.07,3.20);
     for(let x=-114.5;x<-95;x+=1.35)cb('metal',x,y+(y>-145?.2:-.2),hk+44,.035,.08,75);
+  }
+  for(const x of [-115.05,-94.95])for(const y of [-175.95,-115.45]){
+    const corner=new THREE.Mesh(new THREE.CylinderGeometry(.32,.32,75,12),civicMats.hotelPanel);
+    corner.position.copy(B2T(x,y,hk+44));corner.castShadow=true;corner.receiveShadow=true;cityLandmarks.add(corner);
   }
   cb('metal',-105,-145.7,hk+82.4,20.5,61.3,1.1);
   cb('dark',-105,-145.7,hk+83.2,18.5,58.7,.5);
@@ -1750,7 +1760,7 @@ try {
   }
   const shellOpenEdges=[...shellEdges.values()].filter(n=>n!==2).length;
   if(shellOpenEdges)throw new Error('Civic envelope has '+shellOpenEdges+' open edges');
-  const civicSide=new THREE.MeshPhysicalMaterial({name:'City Hall end glazing',color:0x29483e,metalness:0,roughness:.13,clearcoat:.25,envMapIntensity:.9,transparent:false,opacity:1,depthWrite:true});reflectionMaterials.push(civicSide);
+  const civicSide=new THREE.MeshPhysicalMaterial({name:'City Hall end glazing',color:0x71938e,metalness:0,roughness:.12,clearcoat:.18,envMapIntensity:1.25,transparent:false,opacity:1,depthWrite:true});reflectionMaterials.push(civicSide);
   const roofSkin=withWorld(new THREE.MeshStandardMaterial({color:0x3f4e50,metalness:.18,roughness:.38}),'',`
     float edge=abs(fract(vWPos.x/.65)-.5);float joint=smoothstep(.486-fwidth(vWPos.x/.65),.5,edge);
     float panel=hsh(vec2(floor(vWPos.x/.65),0.));diffuseColor.rgb*=(.94+.1*panel)*(1.-joint*.13);`);
@@ -1775,8 +1785,8 @@ try {
   }
   for(let j=0;j<rows.length-1;j++)for(let k=0;k<32;k++){
     const z=rows[j],zz=rows[j+1],x=-2+k*107/32,xx=x+107/32;
-    beam(vertex(x,frontAt(z)+.09,z),vertex(xx,frontAt(zz)+.22,zz),.075);
-    beam(vertex(xx,frontAt(z)+.09,z),vertex(x,frontAt(zz)+.22,zz),.075);
+    beam(vertex(x,frontAt(z)-.13,z),vertex(xx,frontAt(zz)-.13,zz),.055);
+    beam(vertex(xx,frontAt(z)-.13,z),vertex(x,frontAt(zz)-.13,zz),.055);
   }
   // End elevations cover the full curved outline rather than a detached rectangular panel.
   for(const x of [-2.07,105.07])for(let z=0;z<=40;z+=4){
@@ -1867,7 +1877,18 @@ try {
   civicMats.libraryDoorGlass=new THREE.MeshPhysicalMaterial({name:'Library entrance blue glass',color:0x263844,roughness:.12,metalness:0,ior:1.52,envMapIntensity:1.1});
   reflectionMaterials.push(civicMats.libraryDoorGlass);civicMats.libraryDoorGlass.userData.probeIndex=3;
   civicMats.libraryBrass=new THREE.MeshStandardMaterial({name:'Library aged brass kickplates',color:0x7c7654,metalness:.72,roughness:.42});
+  civicMats.libraryRustic=withWorld(new THREE.MeshStandardMaterial({name:'Library split granite entrance piers',color:0xb2afa1,roughness:.87,metalness:0}),'',`
+    float grain=hsh(floor(vWPos.xy*23.));float broad=hsh(floor(vWPos.xy*7.));
+    diffuseColor.rgb*=.92+.10*grain+.06*broad;
+  `,`roughnessFactor=.81+.13*grain;`);
   const doorX=3.8,doorY=-369.74,doorBase=lh+.70;
+  for(const side of [-1,1])for(let row=0;row<10;row++){
+    const z=doorBase+.29+row*.57;
+    for(let col=0;col<2;col++)cb('libraryRustic',doorX+side*(4.55+col*.55),doorY-.035,z,.525,.20,.535);
+  }
+  // Small carved dentils below the smooth stone entrance lintel.
+  for(let k=0;k<44;k++)cb('granite',doorX-3.6+k*7.2/43,doorY-.17,doorBase+4.35,.09,.13,.10);
+
   // Six broad shallow granite treads, with a flush top landing.
   for(let j=0;j<6;j++)cb('granite',doorX,doorY-.45-(5-j)*.31,lh+.055+j*.115,8.5+j*.10,.34,.13);
   cb('granite',doorX,doorY+.35,doorBase-.07,7.5,1.4,.14);
@@ -4209,6 +4230,9 @@ const PALACE_DATA=[{"id": "181574566", "name": "", "x": -207.39261322304003, "y"
   resize();
   camera.position.copy(B2T(-65,-105,12)); controls.target.copy(B2T(-6,15,55)); controls.update(); dirty=true;
   const detailView=new URLSearchParams(location.search).get('view');
+  if(detailView==='civic61'){camera.position.copy(B2T(76,-402,44));controls.target.copy(B2T(48,-331,27));controls.update();}
+  if(detailView==='library61'){camera.position.copy(B2T(10,-389,4));controls.target.copy(B2T(3.8,-370,3));controls.update();}
+  if(detailView==='hotel61'){camera.position.copy(B2T(-49,-198,65));controls.target.copy(B2T(-105,-146,45));controls.update();}
   if(detailView==='hwangungu'){camera.position.copy(B2T(130,-518,22));controls.target.copy(B2T(161.4,-504.1,7));controls.update();}
   if(detailView==='north34'){camera.position.copy(B2T(170,747,100));controls.target.copy(B2T(-30,643,4));controls.update();}
   if(detailView==='haechi'){camera.position.copy(B2T(-81,287,6));controls.target.copy(B2T(-79,207,-1));controls.update();}
@@ -4585,7 +4609,7 @@ if(STYLE==='real'&&y>196.4&&y<272.3&&x>-85.67-(y-196.09)*.0834&&x<-72.85-(y-196.
       contactAO.enabled=STYLE==="real"&&!coarse&&!navigationBusy&&camera.position.y<80;
       composer.render();lastRenderMs=performance.now()-renderStart;perfSamples.push(lastRenderMs);if(perfSamples.length>60)perfSamples.shift();if(performance.now()>sceneReadyAt+5000){framePerf.push(lastRenderMs);if(framePerf.length>120)framePerf.shift();}
       if(new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){const loads=[];scene.traverse(o=>{if(o.isMesh&&o.visible&&o.geometry){const g=o.geometry,t=(g.index?g.index.count:g.attributes.position.count)/3*(o.isInstancedMesh?o.count:1);if(t>100000)loads.push({name:o.name||o.material?.name,triangles:t});}});renderer.domElement.dataset.meshLoads=JSON.stringify(loads.sort((a,b)=>b.triangles-a.triangles).slice(0,8));}
-      if (new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){lastInspect=now;renderer.domElement.dataset.renderStats = JSON.stringify({renderMs:+lastRenderMs.toFixed(1),averageRenderMs:+(perfSamples.reduce((a,b)=>a+b,0)/perfSamples.length).toFixed(1),steadyCpuMedianMs:framePerf.length?+([...framePerf].sort((a,b)=>a-b)[Math.floor(framePerf.length/2)]).toFixed(1):null,steadySamples:framePerf.length,pixelRatio:renderer.getPixelRatio(),camera:[camera.position.x,camera.position.y,camera.position.z],optimizedInstances,cloudMode:'continuous-hdr-no-colour-key-v41',calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,style:STYLE,fixedDisplays:displaySpecs,mockupKeys:Object.keys(screenMeshes),civicOpenEdges:cityLandmarks.userData.closedEnvelopeOpenEdges,sharedBuildingMeshes:sharedBuildingMeshes.length,buriedGlass:glazingAudit.hits.length,facadeBuildings:facadeCoverage.buildings.size,designedSmallBuildings:facadeCoverage.designedSmall.size,detailedEntrances:facadeCoverage.entrances,removedPartyWallBays:facadeCoverage.hiddenPartyBays,stationEntrancesVisible:entranceGroup.visible,lightingPreset:"photo-landmarks-sfc-kyobo-post-v60",stationEntranceCount:stationEntrances.length,northLandmarks:Object.keys(northLandmarkProfiles),cityHallExitRefs:stationEntrances.filter(e=>e.name==='시청').map(e=>e.ref).sort((a,b)=>+a-+b),springHeight:20,cheongWaterDrop:4,cheongStairRisers:25,crosswalkCount:TRAFFIC_LAYOUT.length,mappedCrossingWays:new Set(CROSSING_WAYS.map(e=>e.id)).size,signalCrossings:TRAFFIC_LAYOUT.filter(e=>e.signals).length,plazaBoardBands,plazaSeats:plazaTrees.length,lumiDevelopedWidth:pathLength,lumiClearance,lumiOccluded,legacyVisible:root.children.filter(o=>o.visible&&CUSTOM_IDS.has(String(o.userData.osm_id||o.name.match(/^B_(\d+)(?:_|$)/)?.[1]))).length});}
+      if (new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){lastInspect=now;renderer.domElement.dataset.renderStats = JSON.stringify({renderMs:+lastRenderMs.toFixed(1),averageRenderMs:+(perfSamples.reduce((a,b)=>a+b,0)/perfSamples.length).toFixed(1),steadyCpuMedianMs:framePerf.length?+([...framePerf].sort((a,b)=>a-b)[Math.floor(framePerf.length/2)]).toFixed(1):null,steadySamples:framePerf.length,pixelRatio:renderer.getPixelRatio(),camera:[camera.position.x,camera.position.y,camera.position.z],optimizedInstances,cloudMode:'continuous-hdr-no-colour-key-v41',calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,style:STYLE,fixedDisplays:displaySpecs,mockupKeys:Object.keys(screenMeshes),civicOpenEdges:cityLandmarks.userData.closedEnvelopeOpenEdges,sharedBuildingMeshes:sharedBuildingMeshes.length,buriedGlass:glazingAudit.hits.length,facadeBuildings:facadeCoverage.buildings.size,designedSmallBuildings:facadeCoverage.designedSmall.size,detailedEntrances:facadeCoverage.entrances,removedPartyWallBays:facadeCoverage.hiddenPartyBays,stationEntrancesVisible:entranceGroup.visible,lightingPreset:"photo-landmarks-civic-library-hotel-v61",stationEntranceCount:stationEntrances.length,northLandmarks:Object.keys(northLandmarkProfiles),cityHallExitRefs:stationEntrances.filter(e=>e.name==='시청').map(e=>e.ref).sort((a,b)=>+a-+b),springHeight:20,cheongWaterDrop:4,cheongStairRisers:25,crosswalkCount:TRAFFIC_LAYOUT.length,mappedCrossingWays:new Set(CROSSING_WAYS.map(e=>e.id)).size,signalCrossings:TRAFFIC_LAYOUT.filter(e=>e.signals).length,plazaBoardBands,plazaSeats:plazaTrees.length,lumiDevelopedWidth:pathLength,lumiClearance,lumiOccluded,legacyVisible:root.children.filter(o=>o.visible&&CUSTOM_IDS.has(String(o.userData.osm_id||o.name.match(/^B_(\d+)(?:_|$)/)?.[1]))).length});}
       const w = stage.clientWidth, h = stage.clientHeight;
       for(const pin of transitPins){v3.copy(pin.anchor).project(camera);const visible=v3.z>-1&&v3.z<1&&Math.abs(v3.x)<.98&&Math.abs(v3.y)<.98&&(pin.main||camera.position.distanceTo(pin.anchor)<200);pin.el.hidden=!visible;if(visible)pin.el.style.transform=`translate(${(v3.x*.5+.5)*w}px,${(-v3.y*.5+.5)*h}px) translate(-50%,-100%)`;}
       // Compact labels: one per place, bounded placement, preserve the visible media surfaces.
