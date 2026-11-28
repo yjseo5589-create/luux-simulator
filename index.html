@@ -1632,7 +1632,7 @@ try {
             const paired=front&&k>0&&k<n-1;
             for(const offset of (paired?[-.67,.67]:[0]))for(let floor=0;floor<4;floor++){
               if(front&&k===2&&floor===0)continue;
-              const t=(k+.5)*bay+offset,wx=x+dx*t,wy=y+dy*t,z=g0+2.25+floor*4.25,w=paired?1.02:1.22,h=floor===0?2.65:2.58;
+              const t=(k+.5)*bay+offset,wx=x+dx*t,wy=y+dy*t,z=g0+2.25+floor*4.25+(floor===0?.20:0),w=paired?1.02:1.22,h=floor===0?2.25:2.58;
               add('dark',wx+nx*.07,wy+ny*.07,z,w+.16,.14,h+.18,rot);
               add('historicGlass',wx+nx*.155,wy+ny*.155,z,w,.055,h,rot);
               for(const side of [-1,1])add('dark',wx+dx*side*w*.48+nx*.21,wy+dy*side*w*.48+ny*.21,z,.045,.06,h,rot);
