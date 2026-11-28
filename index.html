@@ -249,6 +249,9 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
+const qualityAuditMode=new URLSearchParams(location.search).has('qualityAudit');
+if(qualityAuditMode){let seed=64123;Math.random=()=>{seed=(1664525*seed+1013904223)>>>0;return seed/4294967296;};}
+const renderDPR=qualityAuditMode?2:devicePixelRatio;
 const $ = (id) => document.getElementById(id);
 // Blender(x 동, y 북, z 위) → three(x 동, y 위, z 남)
 const B2T = (x, y, z) => new THREE.Vector3(x, z, -y);
@@ -293,8 +296,17 @@ try {
   // ---------- 장면 ----------
   const stage = $("stage");
   // 로그 깊이 버퍼: near 1m~far 9km에서도 전광판 화면과 5cm 뒤 몸체가 깊이를 다투지(줄무늬) 않게
-  const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const renderCanvas=document.createElement('canvas');
+  const renderContext=renderCanvas.getContext('webgl2',{antialias:true,powerPreference:'high-performance'});
+  const useReverseDepth=!!renderContext?.getExtension('EXT_clip_control')&&!new URLSearchParams(location.search).has('legacyDepth');
+  const renderer = new THREE.WebGLRenderer({ canvas:renderCanvas,context:renderContext,antialias:true,logarithmicDepthBuffer:!useReverseDepth,reverseDepthBuffer:useReverseDepth });
+  // r170's clip-control switch uses the previous mode; explicitly synchronize it.
+  function setDepthMode(reversed){renderer.state.buffers.depth.setReversed(reversed);const ext=renderContext.getExtension('EXT_clip_control');ext.clipControlEXT(ext.LOWER_LEFT_EXT,reversed?ext.ZERO_TO_ONE_EXT:ext.NEGATIVE_ONE_TO_ONE_EXT);renderer.state.buffers.depth.setClear(.5);renderer.state.buffers.depth.setClear(1);}
+  if(useReverseDepth)setDepthMode(true);
+  // Preserve the existing conventional shadow depth encoding in Three r170.
+  if(useReverseDepth){const shadowRender=renderer.shadowMap.render.bind(renderer.shadowMap);renderer.shadowMap.render=(...args)=>{const prior=renderer.state.buffers.depth.getReversed();setDepthMode(false);try{return shadowRender(...args);}finally{setDepthMode(prior);}};}
+
+  renderer.setPixelRatio(Math.min(renderDPR, 2));
   renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
   renderer.info.autoReset=false;
   renderer.shadowMap.enabled = true;
@@ -4130,7 +4142,7 @@ const PALACE_DATA=[{"id": "181574566", "name": "", "x": -207.39261322304003, "y"
     batch.name='Shared transit '+first.material.name;batch.userData.stationName=first.userData.stationName;batch.castShadow=first.castShadow;batch.receiveShadow=true;batch.computeBoundingSphere();entranceGroup.add(batch);optimizedInstances+=list.length-1;
   }
   const spatialBatchAudit={sourceInstances:0,resultInstances:0,batches:0};
-  for(const group of [cityLandmarks]){
+  for(const group of [cityLandmarks,streetFurniture,entranceGroup,plazaDetails]){
     const sources=[];group.traverse(o=>{if(o.isInstancedMesh&&o.count>96&&!o.morphTexture&&!o.material.transparent)sources.push(o);});
     for(const o of sources){
       const cells=new Map(),mat=new THREE.Matrix4(),pos=new THREE.Vector3(),tint=new THREE.Color();
@@ -4220,6 +4232,7 @@ const PALACE_DATA=[{"id": "181574566", "name": "", "x": -207.39261322304003, "y"
 
   // ---------- 크기·반복 ----------
   const postTarget=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,samples:4});
+  if(useReverseDepth){postTarget.depthTexture=new THREE.DepthTexture(1,1,THREE.FloatType);postTarget.depthTexture.format=THREE.DepthFormat;}
   const composer=new EffectComposer(renderer,postTarget);
   composer.addPass(new RenderPass(scene,camera));
   const contactAO=new GTAOPass(scene,camera,512,512);
@@ -4237,28 +4250,29 @@ const PALACE_DATA=[{"id": "181574566", "name": "", "x": -207.39261322304003, "y"
     const hidden=[];for(const o of aoAlphaMeshes)if(o.visible){hidden.push(o);o.visible=false;}
     try{aoOverride(r,m,t,c,a);}finally{hidden.forEach(o=>o.visible=true);}
   };
+  if(useReverseDepth){const aoRender=contactAO.render.bind(contactAO);contactAO.render=(...args)=>{setDepthMode(false);try{return aoRender(...args);}finally{setDepthMode(true);}};}
   composer.addPass(contactAO);
   const ledBloom=new UnrealBloomPass(new THREE.Vector2(512,512),.085,.35,1.20);composer.addPass(ledBloom);composer.addPass(new OutputPass());
-  const edgeAA=new SMAAPass(512,512);edgeAA.enabled=devicePixelRatio<1.5;composer.addPass(edgeAA);
+  const edgeAA=new SMAAPass(512,512);edgeAA.enabled=renderDPR<1.5;composer.addPass(edgeAA);
   const gpuTimes={};
-  if(new URLSearchParams(location.search).has('inspect')){
+  const inspectMode=new URLSearchParams(location.search).has("inspect");
+  const gpuContext=renderer.getContext(),gpuDebug=gpuContext.getExtension("WEBGL_debug_renderer_info");
+  const gpuName=gpuDebug?gpuContext.getParameter(gpuDebug.UNMASKED_RENDERER_WEBGL):gpuContext.getParameter(gpuContext.RENDERER);
+  if(inspectMode&&new URLSearchParams(location.search).has('gpuProfile')){
     const gl=renderer.getContext(),ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');
-    if(ext)for(const [name,pass] of [['colour',composer.passes[0]],['ao',contactAO]]){
-      const original=pass.render.bind(pass);let pending=null,count=0;
-      pass.render=(...args)=>{
-        if(pending&&gl.getQueryParameter(pending,gl.QUERY_RESULT_AVAILABLE)){
-          if(!gl.getParameter(ext.GPU_DISJOINT_EXT))gpuTimes[name]=+(gl.getQueryParameter(pending,gl.QUERY_RESULT)/1e6).toFixed(2);
-          gl.deleteQuery(pending);pending=null;
-        }
-        if(!pending&&++count%30===0){pending=gl.createQuery();gl.beginQuery(ext.TIME_ELAPSED_EXT,pending);try{return original(...args);}finally{gl.endQuery(ext.TIME_ELAPSED_EXT);}}
-        return original(...args);
-      };
+    const slots=new Map();
+    function measure(name,fn,args){if(!ext)return fn(...args);let slot=slots.get(name);if(!slot){slot={pending:null,count:0};slots.set(name,slot);}
+      if(slot.pending&&gl.getQueryParameter(slot.pending,gl.QUERY_RESULT_AVAILABLE)){if(!gl.getParameter(ext.GPU_DISJOINT_EXT))gpuTimes[name]=+(gl.getQueryParameter(slot.pending,gl.QUERY_RESULT)/1e6).toFixed(2);gl.deleteQuery(slot.pending);slot.pending=null;}
+      if(!slot.pending&&++slot.count%30===0){slot.pending=gl.createQuery();gl.beginQuery(ext.TIME_ELAPSED_EXT,slot.pending);try{return fn(...args);}finally{gl.endQuery(ext.TIME_ELAPSED_EXT);}}return fn(...args);
     }
+    const colour=composer.passes[0].render.bind(composer.passes[0]);composer.passes[0].render=(...a)=>measure('colour',colour,a);
+    const normals=contactAO.renderOverride.bind(contactAO);contactAO.renderOverride=(...a)=>measure('normals',normals,a);
+    const quad=contactAO.renderPass.bind(contactAO);contactAO.renderPass=(...a)=>measure(a[1]===contactAO.gtaoMaterial?'ao':a[1]===contactAO.pdMaterial?'denoise':'compose',quad,a);
   }
   let resolutionTimer;
   function setInteractionResolution(moving){
     clearTimeout(resolutionTimer);
-    const apply=()=>{const ratio=Math.min(devicePixelRatio,moving?1.5:2);if(renderer.getPixelRatio()===ratio)return;renderer.setPixelRatio(ratio);composer.setPixelRatio(ratio);dirty=true;};
+    const apply=()=>{const ratio=Math.min(renderDPR,moving?1.5:2);if(renderer.getPixelRatio()===ratio)return;renderer.setPixelRatio(ratio);composer.setPixelRatio(ratio);dirty=true;};
     if(moving)apply();else resolutionTimer=setTimeout(apply,240);
   }
   function resize() {
@@ -4653,6 +4667,58 @@ if(STYLE==='real'&&y>196.4&&y<272.3&&x>-85.67-(y-196.09)*.0834&&x<-72.85-(y-196.
     el.title=st.name+(st.ref?' '+st.ref+'번 출구':'');stage.appendChild(el);transitPins.push({el,anchor:B2T(st.x,st.y,gz(st.x,st.y)+1),main:st.main});
   }
 
+  // Conservative occlusion: only a complete opaque box can hide another object's
+  // entire projected bound. Never use last-frame visibility while walking.
+  const occlusionEnabled=!new URLSearchParams(location.search).has('noOcclusion');
+  const occlusionAudit={occluders:0,targets:0,hidden:0};
+  const occluders=[],occlusionTargets=[],occlusionHidden=[];
+  const occlusionRoots=[root,cityLandmarks,heritageGroup,entranceGroup,streetFurniture,plazaDetails,...landmarkDetails,...facadeGroups.map(f=>f.group)];
+  const seenOcclusion=new Set();
+  const ocBoxCorners=b=>{const a=[];for(const x of [b.min.x,b.max.x])for(const y of [b.min.y,b.max.y])for(const z of [b.min.z,b.max.z])a.push(new THREE.Vector3(x,y,z));return a;};
+  if(occlusionEnabled){
+    scene.updateMatrixWorld(true);
+    const localMatrix=new THREE.Matrix4(),worldMatrix=new THREE.Matrix4(),size=new THREE.Vector3();
+    for(const group of occlusionRoots)group.traverse(o=>{
+      if(!o.isMesh||seenOcclusion.has(o)||!o.geometry||Array.isArray(o.material))return;seenOcclusion.add(o);
+      const mat=o.material;if(mat.transparent||mat.alphaTest>0||mat.depthWrite===false)return;
+      o.geometry.computeBoundingBox();
+      if(o.isInstancedMesh)o.computeBoundingBox();
+      const bounds=(o.isInstancedMesh?o.boundingBox:o.geometry.boundingBox).clone().applyMatrix4(o.matrixWorld);
+      occlusionTargets.push({o,corners:ocBoxCorners(bounds)});
+      if(o.geometry.type!=='BoxGeometry'||o.geometry.attributes.position.count!==24||mat.userData?.entranceCutsInstalled||mat.userData?.integratedCut)return;
+      const n=o.isInstancedMesh?o.count:1;
+      for(let i=0;i<n;i++){
+        if(o.isInstancedMesh){o.getMatrixAt(i,localMatrix);worldMatrix.multiplyMatrices(o.matrixWorld,localMatrix);}else worldMatrix.copy(o.matrixWorld);
+        const local=o.geometry.boundingBox,dimensions=local.getSize(size).clone();
+        const e=worldMatrix.elements;dimensions.multiply(new THREE.Vector3(Math.hypot(e[0],e[1],e[2]),Math.hypot(e[4],e[5],e[6]),Math.hypot(e[8],e[9],e[10])));
+        if(dimensions.x<8||dimensions.z<8||dimensions.y<10)continue;
+        occluders.push({o,corners:ocBoxCorners(local).map(v=>v.applyMatrix4(worldMatrix))});
+      }
+    });
+    occlusionAudit.occluders=occluders.length;occlusionAudit.targets=occlusionTargets.length;
+    const shadowRender=renderer.shadowMap.render.bind(renderer.shadowMap);
+    renderer.shadowMap.render=(...args)=>{for(const o of occlusionHidden)o.visible=true;try{return shadowRender(...args);}finally{for(const o of occlusionHidden)o.visible=false;}};
+  }
+  const occlusionVP=new THREE.Matrix4(),occlusionPoint=new THREE.Vector4();
+  function projectedBound(corners){const pts=[];let minZ=Infinity,maxZ=-Infinity,minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+    for(const v of corners){occlusionPoint.set(v.x,v.y,v.z,1).applyMatrix4(occlusionVP);if(occlusionPoint.w<=0)return null;const x=occlusionPoint.x/occlusionPoint.w,y=occlusionPoint.y/occlusionPoint.w,z=occlusionPoint.z/occlusionPoint.w;if(z<=-1)return null;pts.push({x,y});minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);}
+    return {pts,minZ,maxZ,minX,maxX,minY,maxY};
+  }
+  const ocCross2=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+  function ocConvexHull(points){const p=points.slice().sort((a,b)=>a.x-b.x||a.y-b.y),lower=[],upper=[];for(const x of p){while(lower.length>1&&ocCross2(lower.at(-2),lower.at(-1),x)<=0)lower.pop();lower.push(x);}for(let i=p.length-1;i>=0;i--){const x=p[i];while(upper.length>1&&ocCross2(upper.at(-2),upper.at(-1),x)<=0)upper.pop();upper.push(x);}lower.pop();upper.pop();return lower.concat(upper);}
+  function treeVisible(o){for(let p=o;p;p=p.parent)if(!p.visible)return false;return true;}
+  function updateOcclusion(){if(!occlusionEnabled)return;camera.updateMatrixWorld();occlusionVP.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    const covers=[];for(const c of occluders){if(!treeVisible(c.o))continue;if(c.normal){const facing=c.normal.dot(new THREE.Vector3().subVectors(camera.position,c.corners[0]));if(c.side===THREE.FrontSide&&facing<=0||c.side===THREE.BackSide&&facing>=0)continue;}const p=projectedBound(c.corners);if(!p||p.maxX<-1||p.minX>1||p.maxY<-1||p.minY>1)continue;const area=(p.maxX-p.minX)*(p.maxY-p.minY);if(area<.002)continue;covers.push({...p,o:c.o,hull:ocConvexHull(p.pts),area});}
+    covers.sort((a,b)=>b.area-a.area);covers.length=Math.min(64,covers.length);
+    // Two physical pixels inside the occluder edge prevent floating-point boundary loss.
+    const margin=4/Math.min(renderer.domElement.width,renderer.domElement.height);
+    for(const t of occlusionTargets){if(!treeVisible(t.o))continue;const p=projectedBound(t.corners);if(!p||p.maxX<-1||p.minX>1||p.maxY<-1||p.minY>1)continue;
+      const corners=[{x:p.minX,y:p.minY},{x:p.minX,y:p.maxY},{x:p.maxX,y:p.minY},{x:p.maxX,y:p.maxY}];
+      const hidden=covers.some(c=>c.o!==t.o&&p.minZ>c.maxZ+1e-7&&p.minX>c.minX&&p.maxX<c.maxX&&p.minY>c.minY&&p.maxY<c.maxY&&corners.every(pt=>c.hull.every((a,i)=>{const b=c.hull[(i+1)%c.hull.length];return ocCross2(a,b,pt)>margin*Math.hypot(b.x-a.x,b.y-a.y);})));if(hidden){occlusionHidden.push(t.o);t.o.visible=false;}
+    }occlusionAudit.hidden=occlusionHidden.length;
+  }
+  function restoreOcclusion(){for(const o of occlusionHidden)o.visible=true;occlusionHidden.length=0;}
+
   const v3 = new THREE.Vector3();
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   const sceneReadyAt=performance.now();
@@ -4679,11 +4745,12 @@ if(STYLE==='real'&&y>196.4&&y<272.3&&x>-85.67-(y-196.09)*.0834&&x<-72.85-(y-196.
       dirty = true;
     }
     else controls.update();
+    if(qualityAuditMode&&W.on)camera.position.set(-112,2.333,-107);
     sky.position.copy(camera.position);
     if(STYLE==='real'&&Math.hypot(camera.position.x-69,camera.position.z-43)<100&&Math.floor(now/90)!==Math.floor((now-dt*1000)/90))dirty=true;
     if (videosPlaying > 0) dirty = true;  // 영상 소재가 재생 중이면 매 프레임 그림
     if (dirty) {
-      cqTime.value=performance.now()*.001;updateEveningLights();
+      cqTime.value=qualityAuditMode?0:performance.now()*.001;updateEveningLights();
       updateFacadeLOD();
       nearFoliage.update(STYLE === "real");
       // Cache static sun shadows until the tracked footprint changes; animated water does not cast shadows.
@@ -4701,9 +4768,11 @@ if(STYLE==='real'&&y>196.4&&y<272.3&&x>-85.67-(y-196.09)*.0834&&x<-72.85-(y-196.
       if(STYLE==='real'&&reflectionNext>=reflectionPoints.length&&localEnvs.length&&(ledProbeDirty||(videosPlaying>0&&now-ledLastProbe>4000))){refreshLEDReflections();ledProbeDirty=false;ledLastProbe=now;}
       const renderStart=performance.now();renderer.info.reset();
       contactAO.enabled=STYLE==="real"&&!coarse&&!navigationBusy&&camera.position.y<80;
-      composer.render();lastRenderMs=performance.now()-renderStart;perfSamples.push(lastRenderMs);if(perfSamples.length>60)perfSamples.shift();if(performance.now()>sceneReadyAt+5000){framePerf.push(lastRenderMs);if(framePerf.length>120)framePerf.shift();}
+      updateOcclusion();try{composer.render();}finally{restoreOcclusion();}
+      if(qualityAuditMode&&W.on&&now-sceneReadyAt>7000&&!renderer.domElement.dataset.qualityPixels){const gl=renderer.getContext(),w=gl.drawingBufferWidth,h=gl.drawingBufferHeight,data=new Uint8Array(w*h*4),sample=[];gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,data);for(let y=0;y<144;y++)for(let x=0;x<256;x++){const i=(Math.floor((y+.5)*h/144)*w+Math.floor((x+.5)*w/256))*4;sample.push(data[i],data[i+1],data[i+2]);}renderer.domElement.dataset.qualityPixels=btoa(String.fromCharCode(...sample));}
+      lastRenderMs=performance.now()-renderStart;perfSamples.push(lastRenderMs);if(perfSamples.length>60)perfSamples.shift();if(performance.now()>sceneReadyAt+5000){framePerf.push(lastRenderMs);if(framePerf.length>120)framePerf.shift();}
       if(new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){const loads=[];scene.traverse(o=>{if(o.isMesh&&o.visible&&o.geometry){const g=o.geometry,t=(g.index?g.index.count:g.attributes.position.count)/3*(o.isInstancedMesh?o.count:1);if(t>100000)loads.push({name:o.name||o.material?.name,triangles:t});}});renderer.domElement.dataset.meshLoads=JSON.stringify(loads.sort((a,b)=>b.triangles-a.triangles).slice(0,8));}
-      if (new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){lastInspect=now;renderer.domElement.dataset.renderStats = JSON.stringify({fps:frameIntervals.length?+(1000/(frameIntervals.reduce((a,b)=>a+b,0)/frameIntervals.length)).toFixed(1):null,renderMs:+lastRenderMs.toFixed(1),averageRenderMs:+(perfSamples.reduce((a,b)=>a+b,0)/perfSamples.length).toFixed(1),steadyCpuMedianMs:framePerf.length?+([...framePerf].sort((a,b)=>a-b)[Math.floor(framePerf.length/2)]).toFixed(1):null,steadySamples:framePerf.length,pixelRatio:renderer.getPixelRatio(),camera:[camera.position.x,camera.position.y,camera.position.z],optimizedInstances,spatialBatchAudit,collisionAudit,gpuTimes,collisionCandidates:lastCollisionCandidates,collisionTotal:realCollisionTargets.length,cloudMode:'continuous-hdr-no-colour-key-v41',calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,style:STYLE,fixedDisplays:displaySpecs,mockupKeys:Object.keys(screenMeshes),civicOpenEdges:cityLandmarks.userData.closedEnvelopeOpenEdges,sharedBuildingMeshes:sharedBuildingMeshes.length,buriedGlass:glazingAudit.hits.length,facadeBuildings:facadeCoverage.buildings.size,designedSmallBuildings:facadeCoverage.designedSmall.size,detailedEntrances:facadeCoverage.entrances,removedPartyWallBays:facadeCoverage.hiddenPartyBays,stationEntrancesVisible:entranceGroup.visible,lightingPreset:"quality-preserving-walk-v63",stationEntranceCount:stationEntrances.length,northLandmarks:Object.keys(northLandmarkProfiles),cityHallExitRefs:stationEntrances.filter(e=>e.name==='시청').map(e=>e.ref).sort((a,b)=>+a-+b),springHeight:20,cheongWaterDrop:4,cheongStairRisers:25,crosswalkCount:TRAFFIC_LAYOUT.length,mappedCrossingWays:new Set(CROSSING_WAYS.map(e=>e.id)).size,signalCrossings:TRAFFIC_LAYOUT.filter(e=>e.signals).length,plazaBoardBands,plazaSeats:plazaTrees.length,lumiDevelopedWidth:pathLength,lumiClearance,lumiOccluded,legacyVisible:root.children.filter(o=>o.visible&&CUSTOM_IDS.has(String(o.userData.osm_id||o.name.match(/^B_(\d+)(?:_|$)/)?.[1]))).length});}
+      if (new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){lastInspect=now;renderer.domElement.dataset.renderStats = JSON.stringify({fps:frameIntervals.length?+(1000/(frameIntervals.reduce((a,b)=>a+b,0)/frameIntervals.length)).toFixed(1):null,renderMs:+lastRenderMs.toFixed(1),averageRenderMs:+(perfSamples.reduce((a,b)=>a+b,0)/perfSamples.length).toFixed(1),steadyCpuMedianMs:framePerf.length?+([...framePerf].sort((a,b)=>a-b)[Math.floor(framePerf.length/2)]).toFixed(1):null,steadySamples:framePerf.length,pixelRatio:renderer.getPixelRatio(),camera:[camera.position.x,camera.position.y,camera.position.z],optimizedInstances,spatialBatchAudit,collisionAudit,gpuTimes,gpuName,useReverseDepth,occlusionAudit,clipControl:!!gpuContext.getExtension("EXT_clip_control"),collisionCandidates:lastCollisionCandidates,collisionTotal:realCollisionTargets.length,cloudMode:'continuous-hdr-no-colour-key-v41',calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,style:STYLE,fixedDisplays:displaySpecs,mockupKeys:Object.keys(screenMeshes),civicOpenEdges:cityLandmarks.userData.closedEnvelopeOpenEdges,sharedBuildingMeshes:sharedBuildingMeshes.length,buriedGlass:glazingAudit.hits.length,facadeBuildings:facadeCoverage.buildings.size,designedSmallBuildings:facadeCoverage.designedSmall.size,detailedEntrances:facadeCoverage.entrances,removedPartyWallBays:facadeCoverage.hiddenPartyBays,stationEntrancesVisible:entranceGroup.visible,lightingPreset:"quality-preserving-depth-v64",stationEntranceCount:stationEntrances.length,northLandmarks:Object.keys(northLandmarkProfiles),cityHallExitRefs:stationEntrances.filter(e=>e.name==='시청').map(e=>e.ref).sort((a,b)=>+a-+b),springHeight:20,cheongWaterDrop:4,cheongStairRisers:25,crosswalkCount:TRAFFIC_LAYOUT.length,mappedCrossingWays:new Set(CROSSING_WAYS.map(e=>e.id)).size,signalCrossings:TRAFFIC_LAYOUT.filter(e=>e.signals).length,plazaBoardBands,plazaSeats:plazaTrees.length,lumiDevelopedWidth:pathLength,lumiClearance,lumiOccluded,legacyVisible:root.children.filter(o=>o.visible&&CUSTOM_IDS.has(String(o.userData.osm_id||o.name.match(/^B_(\d+)(?:_|$)/)?.[1]))).length});}
       const w = stage.clientWidth, h = stage.clientHeight;
       for(const pin of transitPins){v3.copy(pin.anchor).project(camera);const visible=v3.z>-1&&v3.z<1&&Math.abs(v3.x)<.98&&Math.abs(v3.y)<.98&&(pin.main||camera.position.distanceTo(pin.anchor)<200);pin.el.hidden=!visible;if(visible)pin.el.style.transform=`translate(${(v3.x*.5+.5)*w}px,${(-v3.y*.5+.5)*h}px) translate(-50%,-100%)`;}
       // Compact labels: one per place, bounded placement, preserve the visible media surfaces.
@@ -4738,7 +4807,7 @@ if(STYLE==='real'&&y>196.4&&y<272.3&&x>-85.67-(y-196.09)*.0834&&x<-72.85-(y-196.
       }
       dirty = false;
     }
-    cqTime.value=performance.now()*.001;updateEveningLights();
+    cqTime.value=qualityAuditMode?0:performance.now()*.001;updateEveningLights();
     requestAnimationFrame(frame);
   }
   updateFacadeLOD();nearFoliage.update(true);
