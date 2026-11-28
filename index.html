@@ -320,6 +320,7 @@ try {
   let timeOfDay='day';
   try{timeOfDay=localStorage.getItem('luux-time-of-day')==='night'?'night':'day';}catch(e){}
   const nightAmount={value:0};
+  const nightEnvs=[];
   const scene = new THREE.Scene();
   // One world-space sun direction drives clouds, direct light and the baked reflection sky.
   const capturedSunDir=hdrSunDir.clone();
@@ -484,7 +485,7 @@ try {
     for(const entry of ledLights){
       entry.light.visible=STYLE==='real';if(!entry.light.visible)continue;
       const tex=screenMeshes[entry.key].mesh.material.map,img=tex?.image;if(!img||img.readyState!==undefined&&img.readyState<2)continue;
-      try{ledContext.drawImage(img,0,0,16,8);const d=ledContext.getImageData(0,0,16,8).data;let r=0,g=0,b=0;for(let i=0;i<d.length;i+=4){r+=d[i];g+=d[i+1];b+=d[i+2];}entry.light.color.setRGB(r/32640,g/32640,b/32640,THREE.SRGBColorSpace);entry.light.intensity=timeOfDay==='night'?1.8:.65;}catch(e){entry.light.intensity=0;}
+      try{ledContext.drawImage(img,0,0,16,8);const d=ledContext.getImageData(0,0,16,8).data;let r=0,g=0,b=0;for(let i=0;i<d.length;i+=4){r+=d[i];g+=d[i+1];b+=d[i+2];}entry.light.color.setRGB(r/32640,g/32640,b/32640,THREE.SRGBColorSpace);entry.light.intensity=timeOfDay==='night'?.85:.65;}catch(e){entry.light.intensity=0;}
     }
   }
   const defaultScreenMat = () => (typeof STYLE !== "undefined" && STYLE === "real" ? screenBasic : screenMat);
@@ -517,11 +518,15 @@ try {
     let plen = 0;
     for (let i = 1; i < sc.path.length; i++) plen += Math.hypot(sc.path[i][0] - sc.path[i - 1][0], sc.path[i][1] - sc.path[i - 1][1]);
     screenMeshes[sc.key] = { mesh: scr, w: plen, h: sc.z1 - sc.z0, g };
-    // A rectangular emitter per visible ribbon segment, facing its geometric normal.
-    for(let i=1;i<sc.path.length;i++){
-      const a=sc.path[i-1],b=sc.path[i],dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy);if(len<3)continue;
+    // The curved ribbon contains short tessellation edges, not separate luminaires.
+    // Approximate each screen by one/two broad emitters, keeping a bounded light budget.
+    const emitterCount=sc.key==='luux'?2:1;
+    for(let k=0;k<emitterCount;k++){
+      const a=sc.path[Math.floor(k*(sc.path.length-1)/emitterCount)],b=sc.path[Math.floor((k+1)*(sc.path.length-1)/emitterCount)];
+      const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy);if(len<.1)continue;
       const n=new THREE.Vector3(dy/len,0,dx/len),light=new THREE.RectAreaLight(0xffffff,.65,len,sc.z1-sc.z0);
-      light.position.copy(B2T((a[0]+b[0])/2,(a[1]+b[1])/2,g+(sc.z0+sc.z1)/2)).addScaledVector(n,.12);light.lookAt(light.position.clone().add(n));scene.add(light);ledLights.push({light,key:sc.key});
+      light.position.copy(B2T((a[0]+b[0])/2,(a[1]+b[1])/2,g+(sc.z0+sc.z1)/2)).addScaledVector(n,.12);
+      light.lookAt(light.position.clone().add(n));scene.add(light);ledLights.push({light,key:sc.key});
     }
     for (const zz of [sc.z0 - 0.6, sc.z1]) {
       const fr = new THREE.Mesh(ribbon(sc.path, zz, zz + 0.6, g, false), frameMat);
@@ -1047,7 +1052,7 @@ try {
      vec3 hit=start+ray*travel;
      float seed=hsh(floor(vOrigin.xz*1.3)+vOrigin.y);
      float occupied=step(.78,hsh(floor(vOrigin.xz/7.)+floor(vOrigin.y/3.4)));
-     roomEmission=mix(vec3(.018,.014,.009),vec3(.32,.23,.13),uNight)*occupied;
+     roomEmission=mix(vec3(.018,.014,.009),mix(vec3(.24,.21,.155),vec3(.16,.20,.22),step(.3,seed)),uNight)*occupied;
      vec3 back=mix(vec3(.035,.041,.044),vec3(.078,.075,.067),seed);
      roomColour=back;
      if(abs(hit.y)>.995)roomColour*=hit.y>0.?1.30:.43;
@@ -4245,21 +4250,30 @@ const PALACE_DATA=[{"id": "181574566", "name": "", "x": -207.39261322304003, "y"
   }
 
   // Camera-local real luminaires: bounded light count avoids multiplying every draw by all 16 exits.
-  const eveningLights=Array.from({length:4},()=>{const l=new THREE.PointLight(0xffe9d3,0,20,2);l.castShadow=false;scene.add(l);return l;});
+  const eveningLights=Array.from({length:4},()=>{const l=new THREE.SpotLight(0xffedd6,0,26,Math.PI/3,.75,2);l.castShadow=false;scene.add(l,l.target);return l;});
   const eveningAnchors=stationEntrances.map(e=>{const p=entryPoint(e,0,2.5);return B2T(p[0],p[1],gz(e.x,e.y)+2.8);});
   eveningAnchors.push(B2T(67,-42,gz(67,-42)+1.8),B2T(73,-44,gz(73,-44)-1.3));
   const nightFixtures=new THREE.Group();nightFixtures.name='Evening street luminaires';scene.add(nightFixtures);
+  root.traverse(o=>{if(o.isMesh&&o.material?.name==='LampMetal'){o.material.metalness=.65;o.material.roughness=.48;o.material.color.set(0x535f65);o.material.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <lights_fragment_begin>',THREE.ShaderChunk.lights_fragment_begin.replace('getSpotLightInfo( spotLight, geometryPosition, directLight );','getSpotLightInfo( spotLight, geometryPosition, directLight ); directLight.color=vec3(0.); directLight.visible=false;'));};o.material.customProgramCacheKey=()=> 'lamp-housing-cutoff-v71';}});
   const lampClusters=new Map(),lampWorld=new THREE.Vector3();root.traverse(o=>{if(!o.isMesh||o.material?.name!=='LampMetal')return;const p=o.geometry.attributes.position;for(let i=0;i<p.count;i++){lampWorld.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld);const h=lampWorld.y-gz(lampWorld.x,-lampWorld.z);if(h<6.5||h>13)continue;const key=Math.round(lampWorld.x/8)+','+Math.round(lampWorld.z/8),old=lampClusters.get(key);if(!old||lampWorld.y>old.y)lampClusters.set(key,lampWorld.clone());}});
   const lampGlow=new THREE.MeshStandardMaterial({name:'Warm LED street luminaire',color:0xffe5c3,emissive:0xffe5c3,emissiveIntensity:3,roughness:.4});
-  for(const p of lampClusters.values()){const lamp=new THREE.Mesh(new THREE.BoxGeometry(.65,.06,.26),lampGlow);lamp.position.copy(p);nightFixtures.add(lamp);eveningAnchors.push(p.clone().add(new THREE.Vector3(0,-.2,0)));}
+  const fixturePositions=[...lampClusters.values()];
+  const fixtureMesh=new THREE.InstancedMesh(new THREE.BoxGeometry(.65,.06,.26),lampGlow,fixturePositions.length);
+  fixtureMesh.name='Batched luminous streetlamp lenses';
+  const fixtureMatrix=new THREE.Matrix4();
+  fixturePositions.forEach((p,i)=>{fixtureMatrix.makeTranslation(p.x,p.y,p.z);fixtureMesh.setMatrixAt(i,fixtureMatrix);eveningAnchors.push(p.clone().add(new THREE.Vector3(0,-.28,0)));});
+  fixtureMesh.computeBoundingSphere();nightFixtures.add(fixtureMesh);
   let lastNightLightUpdate=-Infinity;
   function updateEveningLights(){
     const on=STYLE==='real'&&timeOfDay==='night';nightFixtures.visible=on;
-    for(const l of eveningLights){l.visible=on;l.intensity=on?8:0;}
-    if(!on||performance.now()-lastNightLightUpdate<250)return;
+    if(!on){for(const l of eveningLights){l.visible=false;l.intensity=0;}lastNightLightUpdate=-Infinity;return;}
+    if(performance.now()-lastNightLightUpdate<250)return;
     lastNightLightUpdate=performance.now();
     const near=eveningAnchors.map(p=>({p,d:p.distanceToSquared(camera.position)})).sort((a,b)=>a.d-b.d).slice(0,4);
-    eveningLights.forEach((l,i)=>{l.visible=!!near[i]&&near[i].d<80*80;if(near[i])l.position.copy(near[i].p);});
+    eveningLights.forEach((l,i)=>{
+      l.visible=!!near[i]&&near[i].d<80*80;l.intensity=l.visible?14:0;
+      if(near[i]){l.position.copy(near[i].p);l.target.position.copy(near[i].p).add(new THREE.Vector3(0,-10,0));l.target.updateMatrixWorld();}
+    });
   }
   let optimizedInstances=0;
   const instanceBuckets=new Map();
@@ -4396,8 +4410,8 @@ const PALACE_DATA=[{"id": "181574566", "name": "", "x": -207.39261322304003, "y"
     for(const m of reflectionMaterials){
       if(m.userData.dayIntensity===undefined)m.userData.dayIntensity=m.envMapIntensity;
       if(m.userData.dayEnv===undefined)m.userData.dayEnv=m.envMap;
-      m.envMapIntensity=m.userData.dayIntensity*(night?.14:1);
-      m.envMap=night?envMap:(m.userData.dayEnv||envMap);
+      m.envMapIntensity=m.userData.dayIntensity*(night?(nightEnvs[m.userData.resolvedProbe]?.85:.14):1);
+      m.envMap=night?(nightEnvs[m.userData.resolvedProbe]||envMap):(m.userData.dayEnv||envMap);
     }
     for(const entry of Object.values(screenMeshes)){
       const m=entry.mesh.material;
@@ -4449,6 +4463,8 @@ const PALACE_DATA=[{"id": "181574566", "name": "", "x": -207.39261322304003, "y"
   // depth attachments are never sampled and have no scene geometry to test.
   contactAO.gtaoRenderTarget.depthBuffer=false;
   contactAO.pdRenderTarget.depthBuffer=false;
+  contactAO.pdRenderTarget.texture.format=THREE.RedFormat;
+  contactAO.blendMaterial.fragmentShader=contactAO.blendMaterial.fragmentShader.replace('texel.rgb, intensity','texel.rrr, intensity');
   contactAO.blendIntensity=.20;
   contactAO.updateGtaoMaterial({radius:1.25,thickness:.45,distanceExponent:2,distanceFallOff:1});
   // Colour retains logarithmic depth. AO uses identical fixed-function projected depth;
@@ -4483,7 +4499,7 @@ const PALACE_DATA=[{"id": "181574566", "name": "", "x": -207.39261322304003, "y"
   outputPass.uniforms.uContactAmount={value:0};
   outputPass.material.fragmentShader=outputPass.material.fragmentShader.replace('gl_FragColor = texture( tDiffuse, vUv );',`gl_FragColor = texture( tDiffuse, vUv );
     if(uContactAmount>0.){
-      vec3 shaded=gl_FragColor.rgb*mix(vec3(1.),texture(uContactAO,vUv).rgb,uContactAmount);
+      vec3 shaded=gl_FragColor.rgb*mix(vec3(1.),texture(uContactAO,vUv).rrr,uContactAmount);
       // Match the RGBA16F compositing target's precision before tone mapping.
       gl_FragColor.rgb=vec3(unpackHalf2x16(packHalf2x16(shaded.xy)),unpackHalf2x16(packHalf2x16(vec2(shaded.z,0.))).x);
     }`);
@@ -4499,6 +4515,7 @@ const PALACE_DATA=[{"id": "181574566", "name": "", "x": -207.39261322304003, "y"
   outputPass.render=(...args)=>{outputPass.uniforms.uContactAmount.value=fusedComposite&&contactAO.enabled&&!ledBloom.enabled?contactAO.blendIntensity:0;return renderOutput(...args);};
   if(new URLSearchParams(location.search).has('inspect')){
     window.__setCompositeAudit=(on)=>{fusedComposite=on;dirty=true;};
+    window.__setPDStorageAudit=single=>{contactAO.pdRenderTarget.dispose();contactAO.pdRenderTarget.texture.format=single?THREE.RedFormat:THREE.RGBAFormat;dirty=true;};
     window.__setAOStorageAudit=single=>{
       contactAO.gtaoRenderTarget.dispose();
       contactAO.gtaoRenderTarget.texture.format=single?THREE.RedFormat:THREE.RGBAFormat;
@@ -5034,7 +5051,7 @@ if(STYLE==='real'&&y>196.4&&y<272.3&&x>-85.67-(y-196.09)*.0834&&x<-72.85-(y-196.
       if(qualityAuditMode&&W.on&&now-sceneReadyAt>7000&&!renderer.domElement.dataset.qualityPixels){const gl=renderer.getContext(),w=gl.drawingBufferWidth,h=gl.drawingBufferHeight,data=new Uint8Array(w*h*4),sample=[];gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,data);for(let y=0;y<144;y++)for(let x=0;x<256;x++){const i=(Math.floor((y+.5)*h/144)*w+Math.floor((x+.5)*w/256))*4;sample.push(data[i],data[i+1],data[i+2]);}renderer.domElement.dataset.qualityPixels=btoa(String.fromCharCode(...sample));}
       lastRenderMs=performance.now()-renderStart;perfSamples.push(lastRenderMs);if(perfSamples.length>60)perfSamples.shift();if(performance.now()>sceneReadyAt+5000){framePerf.push(lastRenderMs);if(framePerf.length>120)framePerf.shift();}
       if(new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){const loads=[];scene.traverse(o=>{if(o.isMesh&&o.visible&&o.geometry){const g=o.geometry,t=(g.index?g.index.count:g.attributes.position.count)/3*(o.isInstancedMesh?o.count:1);if(t>100000)loads.push({name:o.name||o.material?.name,triangles:t});}});renderer.domElement.dataset.meshLoads=JSON.stringify(loads.sort((a,b)=>b.triangles-a.triangles).slice(0,8));}
-      if (new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){lastInspect=now;renderer.domElement.dataset.renderStats = JSON.stringify({frameP95Ms:frameIntervals.length?+([...frameIntervals].sort((a,b)=>a-b)[Math.floor((frameIntervals.length-1)*.95)]).toFixed(1):null,fps:frameIntervals.length?+(1000/(frameIntervals.reduce((a,b)=>a+b,0)/frameIntervals.length)).toFixed(1):null,renderMs:+lastRenderMs.toFixed(1),averageRenderMs:+(perfSamples.reduce((a,b)=>a+b,0)/perfSamples.length).toFixed(1),steadyCpuMedianMs:framePerf.length?+([...framePerf].sort((a,b)=>a-b)[Math.floor(framePerf.length/2)]).toFixed(1):null,steadySamples:framePerf.length,pixelRatio:renderer.getPixelRatio(),camera:[camera.position.x,camera.position.y,camera.position.z],optimizedInstances,staticMergeAudit,spatialBatchAudit,collisionAudit,gpuTimes,gpuName,useReverseDepth,fusedComposite,occlusionAudit,clipControl:!!gpuContext.getExtension("EXT_clip_control"),collisionCandidates:lastCollisionCandidates,collisionTotal:realCollisionTargets.length,cloudMode:'continuous-hdr-no-colour-key-v41',calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,style:STYLE,fixedDisplays:displaySpecs,mockupKeys:Object.keys(screenMeshes),civicOpenEdges:cityLandmarks.userData.closedEnvelopeOpenEdges,sharedBuildingMeshes:sharedBuildingMeshes.length,buriedGlass:glazingAudit.hits.length,facadeBuildings:facadeCoverage.buildings.size,designedSmallBuildings:facadeCoverage.designedSmall.size,detailedEntrances:facadeCoverage.entrances,removedPartyWallBays:facadeCoverage.hiddenPartyBays,stationEntrancesVisible:entranceGroup.visible,lightingPreset:"day-night-v70",timeOfDay,stationEntranceCount:stationEntrances.length,northLandmarks:Object.keys(northLandmarkProfiles),cityHallExitRefs:stationEntrances.filter(e=>e.name==='시청').map(e=>e.ref).sort((a,b)=>+a-+b),springHeight:20,cheongWaterDrop:4,cheongStairRisers:25,crosswalkCount:TRAFFIC_LAYOUT.length,mappedCrossingWays:new Set(CROSSING_WAYS.map(e=>e.id)).size,signalCrossings:TRAFFIC_LAYOUT.filter(e=>e.signals).length,plazaBoardBands,plazaSeats:plazaTrees.length,lumiDevelopedWidth:pathLength,lumiClearance,lumiOccluded,legacyVisible:root.children.filter(o=>o.visible&&CUSTOM_IDS.has(String(o.userData.osm_id||o.name.match(/^B_(\d+)(?:_|$)/)?.[1]))).length});}
+      if (new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){lastInspect=now;renderer.domElement.dataset.renderStats = JSON.stringify({frameP95Ms:frameIntervals.length?+([...frameIntervals].sort((a,b)=>a-b)[Math.floor((frameIntervals.length-1)*.95)]).toFixed(1):null,fps:frameIntervals.length?+(1000/(frameIntervals.reduce((a,b)=>a+b,0)/frameIntervals.length)).toFixed(1):null,renderMs:+lastRenderMs.toFixed(1),averageRenderMs:+(perfSamples.reduce((a,b)=>a+b,0)/perfSamples.length).toFixed(1),steadyCpuMedianMs:framePerf.length?+([...framePerf].sort((a,b)=>a-b)[Math.floor(framePerf.length/2)]).toFixed(1):null,steadySamples:framePerf.length,pixelRatio:renderer.getPixelRatio(),camera:[camera.position.x,camera.position.y,camera.position.z],optimizedInstances,staticMergeAudit,spatialBatchAudit,collisionAudit,gpuTimes,gpuName,useReverseDepth,fusedComposite,occlusionAudit,clipControl:!!gpuContext.getExtension("EXT_clip_control"),collisionCandidates:lastCollisionCandidates,collisionTotal:realCollisionTargets.length,cloudMode:'continuous-hdr-no-colour-key-v41',calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,style:STYLE,fixedDisplays:displaySpecs,mockupKeys:Object.keys(screenMeshes),civicOpenEdges:cityLandmarks.userData.closedEnvelopeOpenEdges,sharedBuildingMeshes:sharedBuildingMeshes.length,buriedGlass:glazingAudit.hits.length,facadeBuildings:facadeCoverage.buildings.size,designedSmallBuildings:facadeCoverage.designedSmall.size,detailedEntrances:facadeCoverage.entrances,removedPartyWallBays:facadeCoverage.hiddenPartyBays,stationEntrancesVisible:entranceGroup.visible,lightingPreset:"night-reflections-v71",nightReflectionCount:nightEnvs.filter(Boolean).length,lampInstances:fixturePositions.length,timeOfDay,stationEntranceCount:stationEntrances.length,northLandmarks:Object.keys(northLandmarkProfiles),cityHallExitRefs:stationEntrances.filter(e=>e.name==='시청').map(e=>e.ref).sort((a,b)=>+a-+b),springHeight:20,cheongWaterDrop:4,cheongStairRisers:25,crosswalkCount:TRAFFIC_LAYOUT.length,mappedCrossingWays:new Set(CROSSING_WAYS.map(e=>e.id)).size,signalCrossings:TRAFFIC_LAYOUT.filter(e=>e.signals).length,plazaBoardBands,plazaSeats:plazaTrees.length,lumiDevelopedWidth:pathLength,lumiClearance,lumiOccluded,legacyVisible:root.children.filter(o=>o.visible&&CUSTOM_IDS.has(String(o.userData.osm_id||o.name.match(/^B_(\d+)(?:_|$)/)?.[1]))).length});}
       const w = stage.clientWidth, h = stage.clientHeight;
       for(const pin of transitPins){v3.copy(pin.anchor).project(camera);const visible=v3.z>-1&&v3.z<1&&Math.abs(v3.x)<.98&&Math.abs(v3.y)<.98&&(pin.main||camera.position.distanceTo(pin.anchor)<200);pin.el.hidden=!visible;if(visible)pin.el.style.transform=`translate(${(v3.x*.5+.5)*w}px,${(-v3.y*.5+.5)*h}px) translate(-50%,-100%)`;}
       // Compact labels: one per place, bounded placement, preserve the visible media surfaces.
@@ -5084,17 +5101,27 @@ if(STYLE==='real'&&y>196.4&&y<272.3&&x>-85.67-(y-196.09)*.0834&&x<-72.85-(y-196.
   const reflectionPoints=[[-42,-28,25],[-40,34,9],[-93,-145,34],[77,-347,19],[-18,-124,30],[-127,3,35],[-40,290,28],[-30,160,31],[-113,118,19]];
   for(const m of reflectionMaterials){m.envMapIntensity=Math.min(1.65,(m.userData.dayIntensity??m.envMapIntensity??1)*1.12);m.userData.resolvedProbe=Number.isInteger(m.userData.probeIndex)?m.userData.probeIndex:m.name.startsWith('Mod')?-1:/SFC/.test(m.name)?4:/Gwanghwamun/.test(m.name)?5:/City Hall|Library/.test(m.name)?3:/Koreana|Press Center/.test(m.name)?2:m.name.startsWith('Ilmin')?1:0;m.envMap=envMap;m.userData.dayIntensity=m.envMapIntensity;m.userData.dayEnv=envMap;m.needsUpdate=true;}
   applyTimeLighting();
-  let reflectionNext=0;
+  let reflectionNext=0,nightReflectionNext=0;
   function captureNextReflection(){
-    if(reflectionNext>=reflectionPoints.length)return;
-    if(navigationBusy||W.on||W.trans||STYLE!=='real'||timeOfDay==='night'){setTimeout(captureNextReflection,1200);return;}
-    const i=reflectionNext++,point=reflectionPoints[i],shadow=renderer.shadowMap.enabled;
+    const night=timeOfDay==='night';
+    if(night&&nightReflectionNext>=2&&ledProbeDirty){nightReflectionNext=0;ledProbeDirty=false;}
+    const nextIndex=night?nightReflectionNext:reflectionNext;
+    if(nextIndex>=(night?2:reflectionPoints.length)||navigationBusy||W.on||W.trans||STYLE!=='real'){
+      setTimeout(captureNextReflection,1200);return;
+    }
+    const i=nextIndex,point=reflectionPoints[i],shadow=renderer.shadowMap.enabled;
     renderer.shadowMap.enabled=false;
-    const rt=new THREE.WebGLCubeRenderTarget(i<2?256:128,{type:THREE.HalfFloatType}),probe=new THREE.CubeCamera(.5,1800,rt);probe.position.copy(B2T(...point));probe.update(renderer,scene);
-    const pm=new THREE.PMREMGenerator(renderer),next=pm.fromCubemap(rt.texture).texture;localEnvs[i]=next;pm.dispose();rt.dispose();renderer.shadowMap.enabled=shadow;
-    for(const m of reflectionMaterials)if(m.userData.resolvedProbe===i){m.envMap=next;m.userData.dayEnv=next;m.needsUpdate=true;}
+    const rt=new THREE.WebGLCubeRenderTarget(i<2?256:128,{type:THREE.HalfFloatType}),probe=new THREE.CubeCamera(.5,1800,rt);
+    probe.position.copy(B2T(...point));probe.update(renderer,scene);
+    const pm=new THREE.PMREMGenerator(renderer),next=pm.fromCubemap(rt.texture).texture;
+    pm.dispose();rt.dispose();renderer.shadowMap.enabled=shadow;
+    if(night){nightEnvs[i]?.dispose();nightEnvs[i]=next;nightReflectionNext++;if(nightReflectionNext===2)ledProbeDirty=false;}else{localEnvs[i]=next;reflectionNext++;}
+    for(const m of reflectionMaterials)if(m.userData.resolvedProbe===i){
+      m.envMap=next;if(!night)m.userData.dayEnv=next;
+      m.envMapIntensity=m.userData.dayIntensity*(night?.85:1);m.needsUpdate=true;
+    }
     renderer.shadowMap.needsUpdate=true;dirty=true;
-    setTimeout(captureNextReflection,450);
+    setTimeout(captureNextReflection,900);
   }
   setTimeout(captureNextReflection,900);
   dirty=true;
