@@ -3738,10 +3738,13 @@ const PALACE_DATA=[{"id": "181574566", "name": "", "x": -207.39261322304003, "y"
           float backLight=pow(max(0.,-dot(normal,sunlight)),1.5);
           totalEmissiveRadiance+=diffuseColor.rgb*(vec3(.038,.044,.031)+vec3(.13,.115,.055)*backLight*(.45+.55*(1.-facing)));`);
       };mat.customProgramCacheKey=()=> 'leaf-natural-transmission-v58';}
-      const inst=new THREE.InstancedMesh(geo,mat,cap);inst.count=0;inst.frustumCulled=false;
-      inst.castShadow=true;inst.receiveShadow=true;
-      if(leaf)inst.customDepthMaterial=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,map:mat.map,alphaMap:mat.alphaMap,alphaTest:.28,side:THREE.DoubleSide});
-      parts.push(inst);scene.add(inst);
+      // Each near tree keeps identical geometry but gets its own conservative frustum bounds.
+      for(let slot=0;slot<cap;slot++){
+        const inst=new THREE.InstancedMesh(geo,mat,1);inst.count=0;inst.frustumCulled=true;
+        inst.userData.treeSlot=slot;inst.castShadow=true;inst.receiveShadow=true;
+        if(leaf)inst.customDepthMaterial=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,map:mat.map,alphaMap:mat.alphaMap,alphaTest:.28,side:THREE.DoubleSide});
+        parts.push(inst);scene.add(inst);
+      }
     });
     const transforms=[],positions=[],m=new THREE.Matrix4();
     const excludedTrees=new Set();
@@ -3760,8 +3763,8 @@ const PALACE_DATA=[{"id": "181574566", "name": "", "x": -207.39261322304003, "y"
       const candidates=positions.map((p,i)=>({i,d:p.distanceToSquared(camera.position)})).filter(q=>!excludedTrees.has(q.i)&&q.d<34*34).sort((a,b)=>a.d-b.d).slice(0,cap);
       if(candidates.length!==previous.length||candidates.some((q,k)=>q.i!==previous[k]))renderer.shadowMap.needsUpdate=true;
       for(const i of previous)realTrees.setMatrixAt(i,transforms[i]);previous=candidates.map(q=>q.i);
-      candidates.forEach(({i},k)=>{parts.forEach(p=>{p.setMatrixAt(k,transforms[i]);const tint=new THREE.Color();realTrees.getColorAt(i,tint);p.setColorAt(k,tint);});realTrees.setMatrixAt(i,zero);});
-      parts.forEach(p=>{p.count=candidates.length;p.instanceMatrix.needsUpdate=true;if(p.instanceColor)p.instanceColor.needsUpdate=true;});realTrees.instanceMatrix.needsUpdate=true;
+      candidates.forEach(({i})=>realTrees.setMatrixAt(i,zero));
+      parts.forEach(p=>{const candidate=candidates[p.userData.treeSlot];p.count=candidate?1:0;if(candidate){const i=candidate.i;p.setMatrixAt(0,transforms[i]);const tint=new THREE.Color();realTrees.getColorAt(i,tint);p.setColorAt(0,tint);}p.computeBoundingSphere();p.instanceMatrix.needsUpdate=true;if(p.instanceColor)p.instanceColor.needsUpdate=true;});realTrees.instanceMatrix.needsUpdate=true;
     }};
   })();
 
@@ -4126,8 +4129,33 @@ const PALACE_DATA=[{"id": "181574566", "name": "", "x": -207.39261322304003, "y"
     for(const o of list){const parent=new THREE.Matrix4().multiplyMatrices(inv,o.matrixWorld);for(let i=0;i<o.count;i++){o.getMatrixAt(i,m);m.premultiply(parent);batch.setMatrixAt(j++,m);}o.removeFromParent();}
     batch.name='Shared transit '+first.material.name;batch.userData.stationName=first.userData.stationName;batch.castShadow=first.castShadow;batch.receiveShadow=true;batch.computeBoundingSphere();entranceGroup.add(batch);optimizedInstances+=list.length-1;
   }
+  const spatialBatchAudit={sourceInstances:0,resultInstances:0,batches:0};
+  for(const group of [cityLandmarks]){
+    const sources=[];group.traverse(o=>{if(o.isInstancedMesh&&o.count>96&&!o.morphTexture&&!o.material.transparent)sources.push(o);});
+    for(const o of sources){
+      const cells=new Map(),mat=new THREE.Matrix4(),pos=new THREE.Vector3(),tint=new THREE.Color();
+      for(let i=0;i<o.count;i++){o.getMatrixAt(i,mat);pos.setFromMatrixPosition(mat);const key=Math.floor(pos.x/80)+':'+Math.floor(pos.z/80);if(!cells.has(key))cells.set(key,[]);cells.get(key).push(i);}
+      if(cells.size<2)continue;
+      for(const indices of cells.values()){
+        const part=new THREE.InstancedMesh(o.geometry,o.material,indices.length);part.name=o.name+' spatial';
+        part.position.copy(o.position);part.quaternion.copy(o.quaternion);part.scale.copy(o.scale);
+        part.userData={...o.userData};part.visible=o.visible;part.layers.mask=o.layers.mask;
+        part.castShadow=o.castShadow;part.receiveShadow=o.receiveShadow;part.renderOrder=o.renderOrder;
+        part.customDepthMaterial=o.customDepthMaterial;part.customDistanceMaterial=o.customDistanceMaterial;
+        indices.forEach((i,k)=>{o.getMatrixAt(i,mat);part.setMatrixAt(k,mat);if(o.instanceColor){o.getColorAt(i,tint);part.setColorAt(k,tint);}});
+        // Conservative bounds include both geometries used by the existing detail switch.
+        part.computeBoundingSphere();
+        if(o.userData.detailGeometry){const current=part.geometry;part.geometry=o.userData.detailGeometry;const a=part.boundingSphere.clone();part.computeBoundingSphere();part.boundingSphere.union(a);part.geometry=current;}
+        o.parent.add(part);spatialBatchAudit.resultInstances+=indices.length;spatialBatchAudit.batches++;
+      }
+      spatialBatchAudit.sourceInstances+=o.count;o.removeFromParent();o.dispose();
+    }
+  }
   // These groups change visibility/materials only after construction; keep their transforms cached.
   for(const group of [cityLandmarks,heritageGroup,entranceGroup,streetFurniture,plazaDetails,...landmarkDetails,...facadeGroups.map(g=>g.group)])group.traverse(o=>{o.updateMatrix();o.matrixAutoUpdate=false;});
+  for(const group of [cityLandmarks,heritageGroup,entranceGroup,streetFurniture,plazaDetails,...landmarkDetails,...facadeGroups.map(g=>g.group)]){
+    group.updateWorldMatrix(true,true);group.traverse(o=>{o.matrixWorldAutoUpdate=false;});
+  }
   const sharedBuildingMeshes=[];
   for(const group of [cityLandmarks,plazaDetails,entranceGroup,streetFurniture,roadDetails,...landmarkDetails,...facadeGroups.map(g=>g.group)])group.traverse(o=>{if(o.isMesh){o.userData.photoMaterial=o.material;if(o.isInstancedMesh)o.userData.photoInstanceColor=o.instanceColor;sharedBuildingMeshes.push(o);}});
   const clayGlass=new THREE.MeshStandardMaterial({name:'Clay recessed glazing',color:0xaeb6bb,roughness:.9});
@@ -4197,19 +4225,36 @@ const PALACE_DATA=[{"id": "181574566", "name": "", "x": -207.39261322304003, "y"
   const contactAO=new GTAOPass(scene,camera,512,512);
   contactAO.blendIntensity=.20;
   contactAO.updateGtaoMaterial({radius:1.25,thickness:.45,distanceExponent:2,distanceFallOff:1});
-  // Colour uses logarithmic depth; the AO prepass explicitly writes standard projected depth.
+  // Colour retains logarithmic depth. AO uses identical fixed-function projected depth;
+  // writing gl_FragDepth=gl_FragCoord.z unnecessarily disabled early depth rejection.
   contactAO.normalMaterial.onBeforeCompile=sh=>{
     sh.vertexShader='varying vec3 vEntryWorld;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvec4 aoWorld=vec4(transformed,1.);\n#ifdef USE_INSTANCING\naoWorld=instanceMatrix*aoWorld;\n#endif\nvEntryWorld=(modelMatrix*aoWorld).xyz;');
-    sh.fragmentShader='varying vec3 vEntryWorld;\n'+sh.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\n'+holeGLSL.replaceAll('ENTRY_WORLD','vEntryWorld')).replace('#include <logdepthbuf_fragment>','gl_FragDepth = gl_FragCoord.z;');
+    sh.fragmentShader='varying vec3 vEntryWorld;\n'+sh.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\n'+holeGLSL.replaceAll('ENTRY_WORLD','vEntryWorld')).replace('#include <logdepthbuf_fragment>','');
   };
+  const aoAlphaMeshes=[];scene.traverse(o=>{if(o.isMesh&&o.material?.alphaTest>0)aoAlphaMeshes.push(o);});
   const aoOverride=contactAO.renderOverride.bind(contactAO);
   contactAO.renderOverride=(r,m,t,c,a)=>{
-    const hidden=[];scene.traverse(o=>{if(o.isMesh&&o.visible&&(o.material?.alphaTest>0)){hidden.push(o);o.visible=false;}});
+    const hidden=[];for(const o of aoAlphaMeshes)if(o.visible){hidden.push(o);o.visible=false;}
     try{aoOverride(r,m,t,c,a);}finally{hidden.forEach(o=>o.visible=true);}
   };
   composer.addPass(contactAO);
   const ledBloom=new UnrealBloomPass(new THREE.Vector2(512,512),.085,.35,1.20);composer.addPass(ledBloom);composer.addPass(new OutputPass());
   const edgeAA=new SMAAPass(512,512);edgeAA.enabled=devicePixelRatio<1.5;composer.addPass(edgeAA);
+  const gpuTimes={};
+  if(new URLSearchParams(location.search).has('inspect')){
+    const gl=renderer.getContext(),ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');
+    if(ext)for(const [name,pass] of [['colour',composer.passes[0]],['ao',contactAO]]){
+      const original=pass.render.bind(pass);let pending=null,count=0;
+      pass.render=(...args)=>{
+        if(pending&&gl.getQueryParameter(pending,gl.QUERY_RESULT_AVAILABLE)){
+          if(!gl.getParameter(ext.GPU_DISJOINT_EXT))gpuTimes[name]=+(gl.getQueryParameter(pending,gl.QUERY_RESULT)/1e6).toFixed(2);
+          gl.deleteQuery(pending);pending=null;
+        }
+        if(!pending&&++count%30===0){pending=gl.createQuery();gl.beginQuery(ext.TIME_ELAPSED_EXT,pending);try{return original(...args);}finally{gl.endQuery(ext.TIME_ELAPSED_EXT);}}
+        return original(...args);
+      };
+    }
+  }
   let resolutionTimer;
   function setInteractionResolution(moving){
     clearTimeout(resolutionTimer);
@@ -4392,6 +4437,35 @@ if(STYLE==='real'&&y>196.4&&y<272.3&&x>-85.67-(y-196.09)*.0834&&x<-72.85-(y-196.
   }
   for(const f of FACADE.filter(f=>(northLandmarkProfiles[f.o]||['223158436','223158439','446597148'].includes(f.o))&&northLandmarkProfiles[f.o]?.kind!=='canopy'&&!(f.mh>0))){const m=new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape(f.p.map(v=>new THREE.Vector2(...v))),{depth:f.h,bevelEnabled:false}),new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));m.rotation.x=-Math.PI/2;m.position.y=f.g0;m.updateMatrixWorld(true);customColliders.push(m);}
   const realCollisionTargets=[...blds.filter(o=>!CUSTOM_IDS.has(String(o.userData.osm_id))),...customColliders,...entranceCollisionTargets];
+  const collisionGrid=new Map(),collisionCell=24,entranceColliderSet=new Set(entranceCollisionTargets);
+  for(const o of realCollisionTargets){
+    o.updateWorldMatrix(true,false);if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();
+    const bounds=o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld);
+    for(let x=Math.floor(bounds.min.x/collisionCell);x<=Math.floor(bounds.max.x/collisionCell);x++)for(let z=Math.floor(bounds.min.z/collisionCell);z<=Math.floor(bounds.max.z/collisionCell);z++){
+      const key=x+':'+z;if(!collisionGrid.has(key))collisionGrid.set(key,[]);collisionGrid.get(key).push(o);
+    }
+  }
+  const collisionCandidates=[],collisionSeen=new Set();let lastCollisionCandidates=0;
+  function nearbyColliders(x,y,dx,dy){
+    collisionCandidates.length=0;collisionSeen.clear();const pad=.46;
+    for(let xx=Math.floor((Math.min(x,x+dx)-pad)/collisionCell);xx<=Math.floor((Math.max(x,x+dx)+pad)/collisionCell);xx++)for(let zz=Math.floor((Math.min(-y,-y-dy)-pad)/collisionCell);zz<=Math.floor((Math.max(-y,-y-dy)+pad)/collisionCell);zz++){
+      for(const o of collisionGrid.get(xx+':'+zz)||[]){if(collisionSeen.has(o)||(STYLE!=='real'&&entranceColliderSet.has(o)))continue;collisionSeen.add(o);collisionCandidates.push(o);}
+    }lastCollisionCandidates=collisionCandidates.length;return collisionCandidates;
+  }
+  const collisionAudit={rays:0,mismatches:0};
+  if(new URLSearchParams(location.search).has('collisionAudit')){
+    for(const o of realCollisionTargets){
+      const box=o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld),center=box.getCenter(new THREE.Vector3());
+      for(const axis of [0,1])for(const sign of [-1,1]){
+        const x=axis===0?(sign<0?box.min.x-.2:box.max.x+.2):center.x;
+        const y=-(axis===1?(sign<0?box.min.z-.2:box.max.z+.2):center.z);
+        const dx=axis===0?-sign*.4:0,dy=axis===1?sign*.4:0;
+        wallRay.set(B2T(x,y,ground(x,y)+1),new THREE.Vector3(dx,0,-dy).normalize());wallRay.far=.85;
+        const full=wallRay.intersectObjects(realCollisionTargets,false)[0],local=wallRay.intersectObjects(nearbyColliders(x,y,dx,dy),false)[0];
+        collisionAudit.rays++;if(!!full!==!!local||(full&&Math.abs(full.distance-local.distance)>1e-5))collisionAudit.mismatches++;
+      }
+    }
+  }
   const lookPoint = (x, y, z, yaw, pitch) =>
     B2T(x + Math.sin(yaw) * Math.cos(pitch), y + Math.cos(yaw) * Math.cos(pitch), z + Math.sin(pitch));
   const walkBtn = $("walk"), hint = $("walkhint"), joyEl = $("joy"), knob = joyEl.querySelector("i");
@@ -4402,7 +4476,7 @@ if(STYLE==='real'&&y>196.4&&y<272.3&&x>-85.67-(y-196.09)*.0834&&x<-72.85-(y-196.
     if (len < 1e-6) return null;
     wallRay.set(B2T(x, y, ground(x, y) + 1.0), new THREE.Vector3(dx / len, 0, -dy / len));
     wallRay.far = len + 0.45;
-    const hit = wallRay.intersectObjects(STYLE==="real"?realCollisionTargets:realCollisionTargets.filter(o=>!entranceCollisionTargets.includes(o)), false)[0];
+    const hit = wallRay.intersectObjects(nearbyColliders(x,y,dx,dy), false)[0];
     if (!hit || !hit.face) return null;
     const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
     const nl = Math.hypot(n.x, n.z) || 1;
@@ -4583,8 +4657,13 @@ if(STYLE==='real'&&y>196.4&&y<272.3&&x>-85.67-(y-196.09)*.0834&&x<-72.85-(y-196.
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   const sceneReadyAt=performance.now();
   let lastT = 0,lastShadowUpdate=0,lastInspect=0;const perfSamples=[];let lastRenderMs=0;const shadowAnchor=new THREE.Vector3(Infinity,0,Infinity);let shadowSpan=0;const framePerf=[];
+  const frameIntervals=[];
+  document.addEventListener("visibilitychange",()=>{lastT=0;dirty=true;if(document.hidden)W.keys.clear();});
   function frame(now) {
-    const dt = Math.min(0.05, lastT ? (now - lastT) / 1000 : 0.016); lastT = now;
+    if(document.hidden){lastT=0;requestAnimationFrame(frame);return;}
+    if(lastT&&W.on){frameIntervals.push(now-lastT);if(frameIntervals.length>120)frameIntervals.shift();}
+    const rawDt = lastT ? (now-lastT)/1000 : 0.016;
+    const dt = Math.min(0.05, rawDt); lastT = now;
     if (tween) {
       const t = Math.min(1, (now - tween.t0) / tween.dur), k = ease(t);
       camera.position.lerpVectors(tween.p0, tween.p1, k);
@@ -4592,7 +4671,13 @@ if(STYLE==='real'&&y>196.4&&y<272.3&&x>-85.67-(y-196.09)*.0834&&x<-72.85-(y-196.
       if (t >= 1) tween = null;
       dirty = true;
     }
-    if (W.on || W.trans) { updateWalk(dt, now); dirty = true; }
+    if (W.on || W.trans) {
+      // Maintain real-time walking at low FPS without tunnelling through walls.
+      const elapsed=Math.min(.25,rawDt);
+      const steps=W.on?Math.max(1,Math.ceil(elapsed/.025)):1;
+      for(let i=0;i<steps;i++)updateWalk(W.on?elapsed/steps:dt,now);
+      dirty = true;
+    }
     else controls.update();
     sky.position.copy(camera.position);
     if(STYLE==='real'&&Math.hypot(camera.position.x-69,camera.position.z-43)<100&&Math.floor(now/90)!==Math.floor((now-dt*1000)/90))dirty=true;
@@ -4618,14 +4703,14 @@ if(STYLE==='real'&&y>196.4&&y<272.3&&x>-85.67-(y-196.09)*.0834&&x<-72.85-(y-196.
       contactAO.enabled=STYLE==="real"&&!coarse&&!navigationBusy&&camera.position.y<80;
       composer.render();lastRenderMs=performance.now()-renderStart;perfSamples.push(lastRenderMs);if(perfSamples.length>60)perfSamples.shift();if(performance.now()>sceneReadyAt+5000){framePerf.push(lastRenderMs);if(framePerf.length>120)framePerf.shift();}
       if(new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){const loads=[];scene.traverse(o=>{if(o.isMesh&&o.visible&&o.geometry){const g=o.geometry,t=(g.index?g.index.count:g.attributes.position.count)/3*(o.isInstancedMesh?o.count:1);if(t>100000)loads.push({name:o.name||o.material?.name,triangles:t});}});renderer.domElement.dataset.meshLoads=JSON.stringify(loads.sort((a,b)=>b.triangles-a.triangles).slice(0,8));}
-      if (new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){lastInspect=now;renderer.domElement.dataset.renderStats = JSON.stringify({renderMs:+lastRenderMs.toFixed(1),averageRenderMs:+(perfSamples.reduce((a,b)=>a+b,0)/perfSamples.length).toFixed(1),steadyCpuMedianMs:framePerf.length?+([...framePerf].sort((a,b)=>a-b)[Math.floor(framePerf.length/2)]).toFixed(1):null,steadySamples:framePerf.length,pixelRatio:renderer.getPixelRatio(),camera:[camera.position.x,camera.position.y,camera.position.z],optimizedInstances,cloudMode:'continuous-hdr-no-colour-key-v41',calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,style:STYLE,fixedDisplays:displaySpecs,mockupKeys:Object.keys(screenMeshes),civicOpenEdges:cityLandmarks.userData.closedEnvelopeOpenEdges,sharedBuildingMeshes:sharedBuildingMeshes.length,buriedGlass:glazingAudit.hits.length,facadeBuildings:facadeCoverage.buildings.size,designedSmallBuildings:facadeCoverage.designedSmall.size,detailedEntrances:facadeCoverage.entrances,removedPartyWallBays:facadeCoverage.hiddenPartyBays,stationEntrancesVisible:entranceGroup.visible,lightingPreset:"photo-landmark-donga-v62",stationEntranceCount:stationEntrances.length,northLandmarks:Object.keys(northLandmarkProfiles),cityHallExitRefs:stationEntrances.filter(e=>e.name==='시청').map(e=>e.ref).sort((a,b)=>+a-+b),springHeight:20,cheongWaterDrop:4,cheongStairRisers:25,crosswalkCount:TRAFFIC_LAYOUT.length,mappedCrossingWays:new Set(CROSSING_WAYS.map(e=>e.id)).size,signalCrossings:TRAFFIC_LAYOUT.filter(e=>e.signals).length,plazaBoardBands,plazaSeats:plazaTrees.length,lumiDevelopedWidth:pathLength,lumiClearance,lumiOccluded,legacyVisible:root.children.filter(o=>o.visible&&CUSTOM_IDS.has(String(o.userData.osm_id||o.name.match(/^B_(\d+)(?:_|$)/)?.[1]))).length});}
+      if (new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){lastInspect=now;renderer.domElement.dataset.renderStats = JSON.stringify({fps:frameIntervals.length?+(1000/(frameIntervals.reduce((a,b)=>a+b,0)/frameIntervals.length)).toFixed(1):null,renderMs:+lastRenderMs.toFixed(1),averageRenderMs:+(perfSamples.reduce((a,b)=>a+b,0)/perfSamples.length).toFixed(1),steadyCpuMedianMs:framePerf.length?+([...framePerf].sort((a,b)=>a-b)[Math.floor(framePerf.length/2)]).toFixed(1):null,steadySamples:framePerf.length,pixelRatio:renderer.getPixelRatio(),camera:[camera.position.x,camera.position.y,camera.position.z],optimizedInstances,spatialBatchAudit,collisionAudit,gpuTimes,collisionCandidates:lastCollisionCandidates,collisionTotal:realCollisionTargets.length,cloudMode:'continuous-hdr-no-colour-key-v41',calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,style:STYLE,fixedDisplays:displaySpecs,mockupKeys:Object.keys(screenMeshes),civicOpenEdges:cityLandmarks.userData.closedEnvelopeOpenEdges,sharedBuildingMeshes:sharedBuildingMeshes.length,buriedGlass:glazingAudit.hits.length,facadeBuildings:facadeCoverage.buildings.size,designedSmallBuildings:facadeCoverage.designedSmall.size,detailedEntrances:facadeCoverage.entrances,removedPartyWallBays:facadeCoverage.hiddenPartyBays,stationEntrancesVisible:entranceGroup.visible,lightingPreset:"quality-preserving-walk-v63",stationEntranceCount:stationEntrances.length,northLandmarks:Object.keys(northLandmarkProfiles),cityHallExitRefs:stationEntrances.filter(e=>e.name==='시청').map(e=>e.ref).sort((a,b)=>+a-+b),springHeight:20,cheongWaterDrop:4,cheongStairRisers:25,crosswalkCount:TRAFFIC_LAYOUT.length,mappedCrossingWays:new Set(CROSSING_WAYS.map(e=>e.id)).size,signalCrossings:TRAFFIC_LAYOUT.filter(e=>e.signals).length,plazaBoardBands,plazaSeats:plazaTrees.length,lumiDevelopedWidth:pathLength,lumiClearance,lumiOccluded,legacyVisible:root.children.filter(o=>o.visible&&CUSTOM_IDS.has(String(o.userData.osm_id||o.name.match(/^B_(\d+)(?:_|$)/)?.[1]))).length});}
       const w = stage.clientWidth, h = stage.clientHeight;
       for(const pin of transitPins){v3.copy(pin.anchor).project(camera);const visible=v3.z>-1&&v3.z<1&&Math.abs(v3.x)<.98&&Math.abs(v3.y)<.98&&(pin.main||camera.position.distanceTo(pin.anchor)<200);pin.el.hidden=!visible;if(visible)pin.el.style.transform=`translate(${(v3.x*.5+.5)*w}px,${(-v3.y*.5+.5)*h}px) translate(-50%,-100%)`;}
       // Compact labels: one per place, bounded placement, preserve the visible media surfaces.
       const items=[],reserved=[];
       const stageRect=stage.getBoundingClientRect();
       for(const selector of ['.sheet','#stylesw','#reset','#walk']){const el=document.querySelector(selector);if(el){const r=el.getBoundingClientRect();if(r.width&&r.height)reserved.push({l:r.left-stageRect.left-8,r:r.right-stageRect.left+8,t:r.top-stageRect.top-8,b:r.bottom-stageRect.top+8});}}
-      for(const screen of Object.values(screenMeshes)){const m=screen.mesh;if(!m?.isMesh)continue;const box=new THREE.Box3().setFromObject(m),pts=[];for(const x of [box.min.x,box.max.x])for(const y of [box.min.y,box.max.y])for(const z of [box.min.z,box.max.z]){const v=new THREE.Vector3(x,y,z).project(camera);if(v.z>-1&&v.z<1)pts.push([(v.x*.5+.5)*w,(-v.y*.5+.5)*h]);}if(pts.length)reserved.push({l:Math.min(...pts.map(v=>v[0]))-6,r:Math.max(...pts.map(v=>v[0]))+6,t:Math.min(...pts.map(v=>v[1]))-6,b:Math.max(...pts.map(v=>v[1]))+6});}
+      for(const screen of (places.some(p=>p.on)?Object.values(screenMeshes):[])){const m=screen.mesh;if(!m?.isMesh)continue;const box=new THREE.Box3().setFromObject(m),pts=[];for(const x of [box.min.x,box.max.x])for(const y of [box.min.y,box.max.y])for(const z of [box.min.z,box.max.z]){const v=new THREE.Vector3(x,y,z).project(camera);if(v.z>-1&&v.z<1)pts.push([(v.x*.5+.5)*w,(-v.y*.5+.5)*h]);}if(pts.length)reserved.push({l:Math.min(...pts.map(v=>v[0]))-6,r:Math.max(...pts.map(v=>v[0]))+6,t:Math.min(...pts.map(v=>v[1]))-6,b:Math.max(...pts.map(v=>v[1]))+6});}
       for(const P of places){
         for(const q of P.parts){q.tip.style.visibility='hidden';q.leader.hidden=true;}
         if(!P.on)continue;
