@@ -353,20 +353,20 @@ try {
           float mu=clamp(dot(d,sunsetDir),-1.,1.);
           float toward=pow(max(0.,mu),4.);
           float low=exp(-max(h,0.)*5.);
-          vec3 horizonColor=mix(vec3(.35,.39,.46),vec3(1.28,.76,.34),toward);
-          vec3 clearSky=mix(horizonColor,vec3(.13,.17,.27),smoothstep(0.,.85,max(h,0.)));
+          vec3 horizonColor=mix(vec3(.46,.49,.51),vec3(1.12,.88,.58),toward);
+          vec3 clearSky=mix(horizonColor,vec3(.23,.32,.43),smoothstep(0.,.85,max(h,0.)));
           clearSky+=vec3(.40,.20,.055)*pow(max(0.,mu),30.)*low;
           vec2 uv=vec2(atan(sampleDir.z,sampleDir.x)/6.283185+.5,acos(clamp(sampleDir.y,-1.,1.))/3.141593);
           vec3 photograph=texture2D(cloudHDR,uv).rgb;
           // Grade the complete HDR sky, retaining photographed wisps and translucent edges.
           // No colour-key extraction: thresholds previously cut clouds out of their own sky.
           float air=1.-exp(-max(h,0.)*7.);
-          vec3 warmBalance=mix(vec3(.88,.94,1.04),vec3(1.16,.94,.73),toward*.72+low*.12);
-          vec3 graded=photograph*warmBalance*.68;
+          vec3 warmBalance=mix(vec3(.98,1.,1.01),vec3(1.10,1.,.86),toward*.72+low*.12);
+          vec3 graded=photograph*warmBalance*.76;
           // Broad atmospheric haze is height-dependent, never keyed to cloud colour/density.
           float haze=.10+.25*pow(1.-air,2.);
           color=mix(graded,clearSky,haze);
-          color+=vec3(.23,.13,.045)*pow(max(0.,mu),12.)*low;
+          color+=vec3(.16,.12,.065)*pow(max(0.,mu),12.)*low;
           color=mix(vec3(.25,.29,.34),color,smoothstep(-.16,.015,h));
         }
         gl_FragColor=vec4(color,1.);
@@ -4095,17 +4095,17 @@ const PALACE_DATA=[{"id": "181574566", "name": "", "x": -207.39261322304003, "y"
       if (S.mesh.material === screenMat || S.mesh.material === screenBasic) S.mesh.material = defaultScreenMat();
     for (const b of blds) if (!places.some((P) => P.mesh === b)) b.material = real ? b.userData.realMat : clay;
     for (const P of places) if (P.kind === "building" || P.kind === "station") paint(P);
-    hemi.intensity = real ? 1.36 : 1.45;
-    hemi.color.set(real ? 0xd0dcef : 0xe6eefb); hemi.groundColor.set(real ? 0xb8b0a0 : 0xfafafa);
-    sun.intensity = real ? 3.25 : 2.5; sun.color.set(real ? 0xffd093 : 0xffffff);
+    hemi.intensity = real ? 1.48 : 1.45;
+    hemi.color.set(real ? 0xe1e7e9 : 0xe6eefb); hemi.groundColor.set(real ? 0xc5b99f : 0xfafafa);
+    sun.intensity = real ? 3.05 : 2.5; sun.color.set(real ? 0xffe0b0 : 0xffffff);
     renderer.toneMapping = real ? THREE.ACESFilmicToneMapping : THREE.NeutralToneMapping;
     renderer.toneMappingExposure = real ? 1.02 : 1.0;
     scene.environment = real ? envMap : null;
-    scene.environmentIntensity=real?1.22:1;
+    scene.environmentIntensity=real?1.12:1;
     scene.backgroundIntensity=1.05;
     sky.visible=true;skyU.golden.value=real?1:0;const spray=scene.getObjectByName("Cheonggye fine spray");if(spray)spray.visible=real;const mj=scene.getObjectByName("Myeongnyang water jets");if(mj)mj.visible=real;const fountainJets=scene.getObjectByName("Candle fountain water jets");if(fountainJets)fountainJets.visible=real;
     if(!real){sun.target.position.copy(mid);Object.assign(sun.shadow.camera,{left:-760,right:760,top:760,bottom:-760});sun.shadow.camera.updateProjectionMatrix();}
-    scene.fog = real ? new THREE.FogExp2(0xb5a6af, 0.00012) : null;  // 먼 곳만 살짝 뿌옇게(전체 보기에서도 또렷하게)
+    scene.fog = real ? new THREE.FogExp2(0xc9c3b4, 0.00010) : null;  // 먼 곳만 살짝 뿌옇게(전체 보기에서도 또렷하게)
     document.querySelectorAll("#stylesw button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.s === STYLE)));
     try { localStorage.setItem(STYLE_KEY, STYLE); } catch (e) {}
     if (typeof applyTheme === "function") applyTheme();
@@ -4136,7 +4136,7 @@ const PALACE_DATA=[{"id": "181574566", "name": "", "x": -207.39261322304003, "y"
   const composer=new EffectComposer(renderer,postTarget);
   composer.addPass(new RenderPass(scene,camera));
   const contactAO=new GTAOPass(scene,camera,512,512);
-  contactAO.blendIntensity=.26;
+  contactAO.blendIntensity=.20;
   contactAO.updateGtaoMaterial({radius:1.25,thickness:.45,distanceExponent:2,distanceFallOff:1});
   // Colour uses logarithmic depth; the AO prepass explicitly writes standard projected depth.
   contactAO.normalMaterial.onBeforeCompile=sh=>{
@@ -4149,7 +4149,7 @@ const PALACE_DATA=[{"id": "181574566", "name": "", "x": -207.39261322304003, "y"
     try{aoOverride(r,m,t,c,a);}finally{hidden.forEach(o=>o.visible=true);}
   };
   composer.addPass(contactAO);
-  const ledBloom=new UnrealBloomPass(new THREE.Vector2(512,512),.12,.35,1.12);composer.addPass(ledBloom);composer.addPass(new OutputPass());
+  const ledBloom=new UnrealBloomPass(new THREE.Vector2(512,512),.085,.35,1.20);composer.addPass(ledBloom);composer.addPass(new OutputPass());
   const edgeAA=new SMAAPass(512,512);edgeAA.enabled=devicePixelRatio<1.5;composer.addPass(edgeAA);
   let resolutionTimer;
   function setInteractionResolution(moving){
@@ -4555,7 +4555,7 @@ if(STYLE==='real'&&y>196.4&&y<272.3&&x>-85.67-(y-196.09)*.0834&&x<-72.85-(y-196.
       contactAO.enabled=STYLE==="real"&&!coarse&&!navigationBusy&&camera.position.y<80;
       composer.render();lastRenderMs=performance.now()-renderStart;perfSamples.push(lastRenderMs);if(perfSamples.length>60)perfSamples.shift();if(performance.now()>sceneReadyAt+5000){framePerf.push(lastRenderMs);if(framePerf.length>120)framePerf.shift();}
       if(new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){const loads=[];scene.traverse(o=>{if(o.isMesh&&o.visible&&o.geometry){const g=o.geometry,t=(g.index?g.index.count:g.attributes.position.count)/3*(o.isInstancedMesh?o.count:1);if(t>100000)loads.push({name:o.name||o.material?.name,triangles:t});}});renderer.domElement.dataset.meshLoads=JSON.stringify(loads.sort((a,b)=>b.triangles-a.triangles).slice(0,8));}
-      if (new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){lastInspect=now;renderer.domElement.dataset.renderStats = JSON.stringify({renderMs:+lastRenderMs.toFixed(1),averageRenderMs:+(perfSamples.reduce((a,b)=>a+b,0)/perfSamples.length).toFixed(1),steadyCpuMedianMs:framePerf.length?+([...framePerf].sort((a,b)=>a-b)[Math.floor(framePerf.length/2)]).toFixed(1):null,steadySamples:framePerf.length,pixelRatio:renderer.getPixelRatio(),camera:[camera.position.x,camera.position.y,camera.position.z],optimizedInstances,cloudMode:'continuous-hdr-no-colour-key-v41',calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,style:STYLE,fixedDisplays:displaySpecs,mockupKeys:Object.keys(screenMeshes),civicOpenEdges:cityLandmarks.userData.closedEnvelopeOpenEdges,sharedBuildingMeshes:sharedBuildingMeshes.length,buriedGlass:glazingAudit.hits.length,facadeBuildings:facadeCoverage.buildings.size,designedSmallBuildings:facadeCoverage.designedSmall.size,detailedEntrances:facadeCoverage.entrances,removedPartyWallBays:facadeCoverage.hiddenPartyBays,stationEntrancesVisible:entranceGroup.visible,lightingPreset:"monuments-southwest-sunset-v39",stationEntranceCount:stationEntrances.length,northLandmarks:Object.keys(northLandmarkProfiles),cityHallExitRefs:stationEntrances.filter(e=>e.name==='시청').map(e=>e.ref).sort((a,b)=>+a-+b),springHeight:20,cheongWaterDrop:4,cheongStairRisers:25,crosswalkCount:TRAFFIC_LAYOUT.length,mappedCrossingWays:new Set(CROSSING_WAYS.map(e=>e.id)).size,signalCrossings:TRAFFIC_LAYOUT.filter(e=>e.signals).length,plazaBoardBands,plazaSeats:plazaTrees.length,lumiDevelopedWidth:pathLength,lumiClearance,lumiOccluded,legacyVisible:root.children.filter(o=>o.visible&&CUSTOM_IDS.has(String(o.userData.osm_id||o.name.match(/^B_(\d+)(?:_|$)/)?.[1]))).length});}
+      if (new URLSearchParams(location.search).has('inspect')&&now-lastInspect>750){lastInspect=now;renderer.domElement.dataset.renderStats = JSON.stringify({renderMs:+lastRenderMs.toFixed(1),averageRenderMs:+(perfSamples.reduce((a,b)=>a+b,0)/perfSamples.length).toFixed(1),steadyCpuMedianMs:framePerf.length?+([...framePerf].sort((a,b)=>a-b)[Math.floor(framePerf.length/2)]).toFixed(1):null,steadySamples:framePerf.length,pixelRatio:renderer.getPixelRatio(),camera:[camera.position.x,camera.position.y,camera.position.z],optimizedInstances,cloudMode:'continuous-hdr-no-colour-key-v41',calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,style:STYLE,fixedDisplays:displaySpecs,mockupKeys:Object.keys(screenMeshes),civicOpenEdges:cityLandmarks.userData.closedEnvelopeOpenEdges,sharedBuildingMeshes:sharedBuildingMeshes.length,buriedGlass:glazingAudit.hits.length,facadeBuildings:facadeCoverage.buildings.size,designedSmallBuildings:facadeCoverage.designedSmall.size,detailedEntrances:facadeCoverage.entrances,removedPartyWallBays:facadeCoverage.hiddenPartyBays,stationEntrancesVisible:entranceGroup.visible,lightingPreset:"warm-natural-reference3-v56",stationEntranceCount:stationEntrances.length,northLandmarks:Object.keys(northLandmarkProfiles),cityHallExitRefs:stationEntrances.filter(e=>e.name==='시청').map(e=>e.ref).sort((a,b)=>+a-+b),springHeight:20,cheongWaterDrop:4,cheongStairRisers:25,crosswalkCount:TRAFFIC_LAYOUT.length,mappedCrossingWays:new Set(CROSSING_WAYS.map(e=>e.id)).size,signalCrossings:TRAFFIC_LAYOUT.filter(e=>e.signals).length,plazaBoardBands,plazaSeats:plazaTrees.length,lumiDevelopedWidth:pathLength,lumiClearance,lumiOccluded,legacyVisible:root.children.filter(o=>o.visible&&CUSTOM_IDS.has(String(o.userData.osm_id||o.name.match(/^B_(\d+)(?:_|$)/)?.[1]))).length});}
       const w = stage.clientWidth, h = stage.clientHeight;
       for(const pin of transitPins){v3.copy(pin.anchor).project(camera);const visible=v3.z>-1&&v3.z<1&&Math.abs(v3.x)<.98&&Math.abs(v3.y)<.98&&(pin.main||camera.position.distanceTo(pin.anchor)<200);pin.el.hidden=!visible;if(visible)pin.el.style.transform=`translate(${(v3.x*.5+.5)*w}px,${(-v3.y*.5+.5)*h}px) translate(-50%,-100%)`;}
       // Compact labels: one per place, bounded placement, preserve the visible media surfaces.
@@ -4603,7 +4603,7 @@ if(STYLE==='real'&&y>196.4&&y<272.3&&x>-85.67-(y-196.09)*.0834&&x<-72.85-(y-196.
     }
   }
   const reflectionPoints=[[-42,-28,25],[-40,34,9],[-93,-145,34],[77,-347,19],[-18,-124,30],[-127,3,35],[-40,290,28],[-30,160,31],[-113,118,19]];
-  for(const m of reflectionMaterials){m.envMapIntensity=Math.min(1.9,(m.envMapIntensity||1)*1.24);m.userData.resolvedProbe=Number.isInteger(m.userData.probeIndex)?m.userData.probeIndex:m.name.startsWith('Mod')?-1:/SFC/.test(m.name)?4:/Gwanghwamun/.test(m.name)?5:/City Hall|Library/.test(m.name)?3:/Koreana|Press Center/.test(m.name)?2:m.name.startsWith('Ilmin')?1:0;m.envMap=envMap;m.needsUpdate=true;}
+  for(const m of reflectionMaterials){m.envMapIntensity=Math.min(1.65,(m.envMapIntensity||1)*1.12);m.userData.resolvedProbe=Number.isInteger(m.userData.probeIndex)?m.userData.probeIndex:m.name.startsWith('Mod')?-1:/SFC/.test(m.name)?4:/Gwanghwamun/.test(m.name)?5:/City Hall|Library/.test(m.name)?3:/Koreana|Press Center/.test(m.name)?2:m.name.startsWith('Ilmin')?1:0;m.envMap=envMap;m.needsUpdate=true;}
   let reflectionNext=0;
   function captureNextReflection(){
     if(reflectionNext>=reflectionPoints.length)return;
