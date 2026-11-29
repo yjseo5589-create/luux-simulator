@@ -184,11 +184,18 @@ button{transition:background-color .16s,color .16s,transform .16s}button:active{
 .ibtn svg{width:15px;height:15px;stroke-width:2}.ibtn:hover{background:rgba(255,255,255,.68)}.acts{width:56px;gap:8px}.ibtn[hidden]{display:none}
 .time-divider{width:1px;background:var(--line);margin:7px 4px}.stylesw{white-space:nowrap}@media(max-width:600px){.stylesw button{min-width:42px;padding:6px 9px}}
 
-/* mode-transition-v73: paint feedback before shader/material work. */
+/* mode-transition-v74: paint feedback before shader/material work. */
 #modeLoading[hidden]{display:none!important}
 #modeLoading{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:rgba(15,25,27,.15);cursor:progress}
 .mode-loading-card{box-sizing:border-box;max-width:calc(100vw - 48px);padding:16px 24px;text-align:center;color:#263b36;background:rgba(248,252,250,.86);border:1px solid rgba(255,255,255,.9);border-radius:20px;box-shadow:0 18px 60px rgba(12,34,29,.16),inset 0 1px 0 #fff;backdrop-filter:blur(24px) saturate(145%);-webkit-backdrop-filter:blur(24px) saturate(145%)}
 #modeLoadingTitle{font-size:16px;font-weight:650;letter-spacing:-.4px}
+.mode-loading-dots{display:flex;justify-content:center;gap:7px;margin:2px 0 12px}
+.mode-loading-dots i{display:block;width:7px;height:7px;border-radius:50%;background:#198e78;opacity:.3;animation:mode-dot-pulse 1.2s ease-in-out infinite;will-change:opacity}
+.mode-loading-dots i:nth-child(2){animation-delay:.16s}
+.mode-loading-dots i:nth-child(3){animation-delay:.32s}
+@keyframes mode-dot-pulse{0%,70%,100%{opacity:.3}35%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.mode-loading-dots i{animation:none;opacity:.65}}
+
 
 </style>
 
@@ -233,7 +240,7 @@ button{transition:background-color .16s,color .16s,transform .16s}button:active{
 <div class="joy" id="joy" hidden aria-hidden="true"><i></i></div>
 <div class="credit">지도 © OpenStreetMap 기여자 · 환경 Poly Haven (CC0) · 궁궐 자료 국가유산청</div>
 
-<div id="modeLoading" hidden role="status" aria-live="polite" aria-atomic="true"><div class="mode-loading-card"><div id="modeLoadingTitle">화면을 전환하고 있어요</div></div></div>
+<div id="modeLoading" hidden role="status" aria-live="polite" aria-atomic="true"><div class="mode-loading-card"><div class="mode-loading-dots" aria-hidden="true"><i></i><i></i><i></i></div><div id="modeLoadingTitle">화면을 전환하고 있어요</div></div></div>
 <div id="loading"><div><div class="dots"><i></i><i></i><i></i></div><div id="loadText">시뮬레이션 환경에 접속을 시작합니다</div></div></div>
 
 <script type="importmap">
